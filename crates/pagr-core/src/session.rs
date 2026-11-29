@@ -10,6 +10,7 @@ use anyhow::{Context, Result, anyhow};
 use matrix_sdk::{
     AuthSession, Client, SessionChange,
     authentication::{matrix::MatrixSession, oauth::OAuthSession},
+    encryption::{BackupDownloadStrategy, EncryptionSettings},
 };
 use rand::Rng;
 use serde::{Deserialize, Serialize};
@@ -78,6 +79,13 @@ impl Accounts {
             .server_name_or_homeserver_url(homeserver)
             .sqlite_store(&dir, Some(&passphrase))
             .handle_refresh_tokens()
+            // The SDK's default never pulls keys from the backup, so a new device
+            // could never read old messages. Fetch a key whenever one is missing.
+            .with_encryption_settings(EncryptionSettings {
+                auto_enable_cross_signing: true,
+                backup_download_strategy: BackupDownloadStrategy::AfterDecryptionFailure,
+                auto_enable_backups: true,
+            })
             .build()
             .await
             .with_context(|| format!("connecting to {homeserver}"))

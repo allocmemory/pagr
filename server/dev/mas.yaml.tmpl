@@ -35,3 +35,9 @@ matrix:
   homeserver: "pagr.test"
   secret: "__MAS_SECRET__"
   endpoint: "http://synapse:8008/"
+# Tests log in many times a minute; production limits come with the real bundle (M5).
+rate_limiting:
+  login:
+    per_ip: { burst: 1000, per_second: 100 }
+    per_account: { burst: 1000, per_second: 100 }
+  registration: { burst: 1000, per_second: 100 }

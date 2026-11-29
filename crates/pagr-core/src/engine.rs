@@ -121,6 +121,8 @@ pub enum Event {
     Recovery(Recovery),
     /// A new recovery key. Show it once and make the user save it.
     RecoveryKey(String),
+    /// The recovery key was accepted; old history will decrypt.
+    Recovered,
     /// A room the user just created or joined.
     Created(OwnedRoomId),
     SyncError(String),
@@ -380,6 +382,7 @@ impl Worker {
                     .recover(key.trim())
                     .await
                     .context("that recovery key didn't work")?;
+                let _ = self.tx.send(Event::Recovered);
             }
         }
         Ok(())
