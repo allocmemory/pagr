@@ -164,11 +164,27 @@ pub fn render(app: &App, modal: &Modal, buf: &mut Buffer) {
             );
         }
         Modal::Requests { sel } => {
-            let reqs = app.requests();
+            // Room invites first, then friend requests: (name, from) per row.
+            let mut lines: Vec<(String, String)> = app
+                .requests()
+                .iter()
+                .map(|r| {
+                    (
+                        r.name.clone(),
+                        r.inviter.clone().unwrap_or_else(|| "?".to_owned()),
+                    )
+                })
+                .collect();
+            lines.extend(
+                app.friend_requests
+                    .iter()
+                    .map(|f| (f.from.clone(), "FRIEND CODE".to_owned())),
+            );
+            let reqs = &lines;
             let inner = dialog(app, buf, 64, reqs.len().max(1) as u16 + 7, "REQUESTS");
             let cols = [(0, "NAME"), (inner.width / 2, "FROM")];
             header_bar(buf, Rect::new(inner.x, inner.y, inner.width, 1), &cols, t);
-            for (i, r) in reqs.iter().enumerate() {
+            for (i, (name, from)) in reqs.iter().enumerate() {
                 let y = inner.y + 1 + i as u16;
                 let row = Rect::new(inner.x, y, inner.width, 1);
                 let style = if i == *sel {
@@ -177,15 +193,8 @@ pub fn render(app: &App, modal: &Modal, buf: &mut Buffer) {
                     t.on_window()
                 };
                 fill(buf, row, style);
-                text(buf, row.x, y, &r.name, cols[1].0.saturating_sub(2), style);
-                text(
-                    buf,
-                    row.x + cols[1].0,
-                    y,
-                    r.inviter.as_deref().unwrap_or("?"),
-                    inner.width / 2,
-                    style,
-                );
+                text(buf, row.x, y, name, cols[1].0.saturating_sub(2), style);
+                text(buf, row.x + cols[1].0, y, from, inner.width / 2, style);
                 hit(app, row, Hit::Row(i));
             }
             if reqs.is_empty() {
@@ -205,6 +214,7 @@ pub fn render(app: &App, modal: &Modal, buf: &mut Buffer) {
                 &[esc()],
                 &[
                     ("↵", "ACCEPT", Hit::Key(KeyCode::Enter)),
+                    ("B", "BLOCK", Hit::Key(KeyCode::Char('b'))),
                     ("D", "DECLINE", Hit::Key(KeyCode::Char('d'))),
                 ],
             );

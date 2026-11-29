@@ -160,7 +160,7 @@ pub fn member_actions(app: &App, buf: &mut Buffer, sel: usize) {
 
 pub fn profile(app: &App, buf: &mut Buffer, sel: usize) {
     let t = &app.theme;
-    let inner = dialog(app, buf, 60, 13, "YOUR PROFILE");
+    let inner = dialog(app, buf, 60, 14, "YOUR PROFILE");
     let (bg, fg) = avatar_styles(app);
     let (name, avatar, uid) = match &app.profile {
         Some(p) => (
@@ -192,7 +192,23 @@ pub fn profile(app: &App, buf: &mut Buffer, sel: usize) {
     text(buf, tx, inner.y, &shown, tw, bold(t.on_window()));
     text(buf, tx, inner.y + 1, &uid, tw, t.muted_on_window());
 
-    let items = ["CHANGE NAME", "CHANGE PHOTO"];
+    let code = match app.friend_code.as_deref() {
+        None => "…".to_owned(),
+        Some("") => "— this server has no friend codes".to_owned(),
+        Some(c) if c.len() == 7 => format!("{} {}", &c[..3], &c[3..]),
+        Some(c) => c.to_owned(),
+    };
+    text(buf, tx, inner.y + 3, "CODE", 4, bold(t.on_window()));
+    text(
+        buf,
+        tx + 6,
+        inner.y + 3,
+        &code,
+        tw.saturating_sub(6),
+        Style::new().fg(t.own_fg).bg(t.own_bg),
+    );
+
+    let items = ["CHANGE NAME", "CHANGE PHOTO", "NEW CODE"];
     for (i, label) in items.iter().enumerate() {
         let y = inner.y + PROFILE_AV.1 + 1 + i as u16;
         let row = Rect::new(inner.x, y, inner.width, 1);

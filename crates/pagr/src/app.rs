@@ -21,6 +21,7 @@ pub const MENUS: [(&str, &[Action]); 4] = [
             Action::NewSpace,
             Action::NewChannel,
             Action::NewDm,
+            Action::AddFriend,
             Action::Join,
             Action::Invite,
             Action::Requests,
@@ -73,6 +74,7 @@ pub enum Action {
     Keys,
     Members,
     Profile,
+    AddFriend,
 }
 
 impl Action {
@@ -81,6 +83,7 @@ impl Action {
             Action::NewSpace => "NEW SERVER",
             Action::NewChannel => "NEW CHANNEL",
             Action::NewDm => "NEW DIRECT MESSAGE",
+            Action::AddFriend => "ADD FRIEND",
             Action::Join => "JOIN ROOM",
             Action::Invite => "INVITE",
             Action::Requests => "REQUESTS",
@@ -238,6 +241,7 @@ pub enum PromptKind {
     SetName,
     SetPhoto,
     SetRole,
+    AddFriend,
 }
 
 impl PromptKind {
@@ -252,6 +256,7 @@ impl PromptKind {
             PromptKind::SetName => "YOUR NAME",
             PromptKind::SetPhoto => "YOUR PHOTO",
             PromptKind::SetRole => "ROLE",
+            PromptKind::AddFriend => "ADD FRIEND",
         }
     }
     pub fn label(self) -> &'static str {
@@ -263,6 +268,7 @@ impl PromptKind {
             PromptKind::SetName => "NAME",
             PromptKind::SetPhoto => "FILE  ~/Pictures/me.jpg",
             PromptKind::SetRole => "ROLE  e.g. Webmaster",
+            PromptKind::AddFriend => "THEIR FRIEND CODE  7 digits",
         }
     }
 }
@@ -342,6 +348,13 @@ pub enum Hit {
     Key(KeyCode),
 }
 
+/// A line in REQUESTS.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ReqRow {
+    Invite(OwnedRoomId),
+    Friend(i64),
+}
+
 /// A sidebar line: a section header or a room (index into `rooms`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Side {
@@ -384,6 +397,9 @@ pub struct App {
     pub member_pick: Option<usize>,
     /// Where a SET ROLE prompt will write: (role source room, user).
     pub role_target: Option<(OwnedRoomId, OwnedUserId)>,
+    /// Your friend code; empty when the server has no directory.
+    pub friend_code: Option<String>,
+    pub friend_requests: Vec<pagr_core::directory::FriendRequest>,
 }
 
 impl App {
@@ -439,6 +455,8 @@ impl App {
             profile: None,
             member_pick: None,
             role_target: None,
+            friend_code: None,
+            friend_requests: Vec::new(),
         }
     }
 
@@ -610,6 +628,17 @@ impl App {
         self.members.as_ref()?.members.get(sel)
     }
 
+    /// Everything waiting for an answer: room invites, then friend requests.
+    pub fn request_rows(&self) -> Vec<ReqRow> {
+        let mut rows: Vec<ReqRow> = self
+            .requests()
+            .iter()
+            .map(|r| ReqRow::Invite(r.id.clone()))
+            .collect();
+        rows.extend(self.friend_requests.iter().map(|r| ReqRow::Friend(r.id)));
+        rows
+    }
+
     /// What the member-actions list offers.
     pub fn member_actions(&self) -> Vec<&'static str> {
         let mut out = vec!["DIRECT MESSAGE"];
@@ -628,9 +657,24 @@ impl App {
                 }
             }
             Event::Profile(p) => self.profile = Some(p),
+            Event::FriendCode(c) => self.friend_code = Some(c),
+            Event::FriendRequests(reqs) => {
+                if reqs.len() > self.friend_requests.len() {
+                    self.status = Some(format!(
+                        "{} FRIEND REQUEST(S) · FILE → REQUESTS",
+                        reqs.len()
+                    ));
+                }
+                self.friend_requests = reqs;
+            }
+            Event::FriendRequestSent => {
+                self.status =
+                    Some("REQUEST SENT · IF THE CODE IS RIGHT, THEY'LL SEE IT".to_owned());
+            }
             Event::Ready { user_id } => {
                 self.me = Some(user_id);
                 self.connected = true;
+                return vec![Effect::Core(Cmd::FriendRequests)];
             }
             Event::Rooms(rooms) => {
                 let before = self.requests().len();
@@ -1032,24 +1076,44 @@ impl App {
                 Modal::Switcher { filter, sel }
             }
             Modal::Requests { mut sel } => {
-                let reqs: Vec<OwnedRoomId> = self.requests().iter().map(|r| r.id.clone()).collect();
-                match k.code {
-                    KeyCode::Esc => keep = false,
-                    KeyCode::Up => sel = sel.saturating_sub(1),
-                    KeyCode::Down if sel + 1 < reqs.len() => sel += 1,
-                    KeyCode::Enter | KeyCode::Char('a') => {
-                        if let Some(id) = reqs.get(sel) {
-                            effects.push(Effect::Core(Cmd::Accept { room: id.clone() }));
-                            keep = reqs.len() > 1;
-                        }
+                use pagr_core::directory::Answer;
+                let rows = self.request_rows();
+                let answer = |row: &ReqRow, a: Answer| match row {
+                    ReqRow::Invite(room) => match a {
+                        Answer::Accept => Cmd::Accept { room: room.clone() },
+                        _ => Cmd::Decline { room: room.clone() },
+                    },
+                    ReqRow::Friend(id) => Cmd::AnswerFriend { id: *id, answer: a },
+                };
+                let pick = match k.code {
+                    KeyCode::Esc => {
+                        keep = false;
+                        None
                     }
+                    KeyCode::Up => {
+                        sel = sel.saturating_sub(1);
+                        None
+                    }
+                    KeyCode::Down if sel + 1 < rows.len() => {
+                        sel += 1;
+                        None
+                    }
+                    KeyCode::Enter | KeyCode::Char('a') => Some(Answer::Accept),
                     KeyCode::Char('d') | KeyCode::Delete | KeyCode::Backspace => {
-                        if let Some(id) = reqs.get(sel) {
-                            effects.push(Effect::Core(Cmd::Decline { room: id.clone() }));
-                            keep = reqs.len() > 1;
-                        }
+                        Some(Answer::Decline)
                     }
-                    _ => {}
+                    // Block applies to friend requests; for invites it declines.
+                    KeyCode::Char('b') => Some(Answer::Block),
+                    _ => None,
+                };
+                if let (Some(a), Some(row)) = (pick, rows.get(sel)) {
+                    effects.push(Effect::Core(answer(row, a)));
+                    match row {
+                        ReqRow::Invite(_) => {}
+                        ReqRow::Friend(id) => self.friend_requests.retain(|r| r.id != *id),
+                    }
+                    keep = rows.len() > 1;
+                    sel = sel.min(rows.len().saturating_sub(2));
                 }
                 Modal::Requests { sel }
             }
@@ -1173,8 +1237,12 @@ impl App {
             Modal::Profile { mut sel } => {
                 match k.code {
                     KeyCode::Esc => keep = false,
-                    KeyCode::Up => sel = 0,
-                    KeyCode::Down => sel = 1,
+                    KeyCode::Up => sel = sel.saturating_sub(1),
+                    KeyCode::Down => sel = (sel + 1).min(2),
+                    KeyCode::Enter if sel == 2 => {
+                        self.status = Some("NEW CODE · THE OLD ONE STOPPED WORKING".to_owned());
+                        effects.push(Effect::Core(Cmd::RollCode));
+                    }
                     KeyCode::Enter => {
                         keep = false;
                         let (kind, prefill) = if sel == 0 {
@@ -1256,6 +1324,13 @@ impl App {
             }
             PromptKind::Recover => vec![Effect::Core(Cmd::Recover { key: text })],
             PromptKind::SetName => vec![Effect::Core(Cmd::SetName { name: text })],
+            PromptKind::AddFriend => {
+                let digits: String = text.chars().filter(|c| c.is_ascii_digit()).collect();
+                if digits.len() != 7 {
+                    return Err("a friend code is 7 digits".to_owned());
+                }
+                vec![Effect::Core(Cmd::AddFriend { code: digits })]
+            }
             PromptKind::SetPhoto => {
                 let path = match text.strip_prefix("~/") {
                     Some(rest) => dirs_home().join(rest),
@@ -1304,7 +1379,11 @@ impl App {
             Action::Join => self.prompt(PromptKind::Join),
             Action::Invite if self.open.is_some() => self.prompt(PromptKind::Invite),
             Action::Invite => self.status = Some("OPEN A ROOM TO INVITE PEOPLE TO IT".to_owned()),
-            Action::Requests => self.modal = Some(Modal::Requests { sel: 0 }),
+            Action::Requests => {
+                self.modal = Some(Modal::Requests { sel: 0 });
+                return vec![Effect::Core(Cmd::FriendRequests)];
+            }
+            Action::AddFriend => self.prompt(PromptKind::AddFriend),
             Action::Leave => {
                 if let Some(room) = self.open.take() {
                     self.entries.clear();
@@ -1390,7 +1469,7 @@ impl App {
             }
             Action::Profile => {
                 self.modal = Some(Modal::Profile { sel: 0 });
-                return vec![Effect::Core(Cmd::MyProfile)];
+                return vec![Effect::Core(Cmd::MyProfile), Effect::Core(Cmd::FriendCode)];
             }
         }
         vec![]
@@ -1858,7 +1937,10 @@ pub mod tests {
     fn profile_name_and_photo() {
         let mut app = fixture();
         let fx = app.act(Action::Profile);
-        assert_eq!(fx, vec![Effect::Core(Cmd::MyProfile)]);
+        assert_eq!(
+            fx,
+            vec![Effect::Core(Cmd::MyProfile), Effect::Core(Cmd::FriendCode)]
+        );
         app.update(Msg::Core(Event::Profile(pagr_core::model::Profile {
             user_id: owned_user_id!("@alloc:pagr.chat"),
             name: Some("alloc".into()),
@@ -1884,6 +1966,80 @@ pub mod tests {
             &app.modal,
             Some(Modal::Prompt { error: Some(_), .. })
         ));
+    }
+
+    #[test]
+    fn friend_codes_add_accept_block_roll() {
+        use pagr_core::directory::{Answer, FriendRequest};
+        let mut app = fixture();
+        // Ready polls for friend requests.
+        let fx = app.update(Msg::Core(Event::Ready {
+            user_id: owned_user_id!("@alloc:pagr.chat"),
+        }));
+        assert!(fx.contains(&Effect::Core(Cmd::FriendRequests)));
+
+        // ADD FRIEND takes 7 digits, spaces allowed.
+        app.act(Action::AddFriend);
+        for c in "123".chars() {
+            app.update(key(KeyCode::Char(c)));
+        }
+        assert!(app.update(key(KeyCode::Enter)).is_empty());
+        assert!(matches!(
+            &app.modal,
+            Some(Modal::Prompt { error: Some(_), .. })
+        ));
+        for c in " 4567".chars() {
+            app.update(key(KeyCode::Char(c)));
+        }
+        let fx = app.update(key(KeyCode::Enter));
+        assert_eq!(
+            fx,
+            vec![Effect::Core(Cmd::AddFriend {
+                code: "1234567".into()
+            })]
+        );
+
+        // REQUESTS lists the room invite, then friend requests.
+        app.update(Msg::Core(Event::FriendRequests(vec![
+            FriendRequest {
+                id: 7,
+                from: "@ariadne:pagr.chat".into(),
+                created_at: 0,
+            },
+            FriendRequest {
+                id: 8,
+                from: "@saito:pagr.chat".into(),
+                created_at: 0,
+            },
+        ])));
+        app.act(Action::Requests);
+        assert_eq!(app.request_rows().len(), 3);
+        app.update(key(KeyCode::Down));
+        let fx = app.update(key(KeyCode::Enter));
+        assert_eq!(
+            fx,
+            vec![Effect::Core(Cmd::AnswerFriend {
+                id: 7,
+                answer: Answer::Accept
+            })]
+        );
+        let fx = app.update(key(KeyCode::Char('b')));
+        assert_eq!(
+            fx,
+            vec![Effect::Core(Cmd::AnswerFriend {
+                id: 8,
+                answer: Answer::Block
+            })]
+        );
+
+        // NEW CODE in the profile.
+        app.modal = None;
+        app.act(Action::Profile);
+        app.update(key(KeyCode::Down));
+        app.update(key(KeyCode::Down));
+        let fx = app.update(key(KeyCode::Enter));
+        assert_eq!(fx, vec![Effect::Core(Cmd::RollCode)]);
+        assert!(matches!(app.modal, Some(Modal::Profile { .. })));
     }
 
     #[test]

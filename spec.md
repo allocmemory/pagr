@@ -84,13 +84,15 @@ credit line.
 `FILE → ADD FRIEND` and press `↵ SEND REQUEST`; you see `REQUEST SENT`, never
 whose code it was.
 
-- The request is held by the target's `pagr-directory`. For another server,
-  your directory forwards it to theirs, found through `.well-known`.
+- The request is held by the target's `pagr-directory` (Rust, SQLite, served
+  at `/_pagr/v1` next to the homeserver; callers prove who they are with their
+  Matrix token, checked through the homeserver's whoami).
 - The owner sees who's asking in `REQUESTS`. Accepting creates the DM from
   their side, so your client learns their identity only then.
-- Element users get a notice from `@pagr:<server>` saying someone wants to add
-  them and to open pagr to answer.
 - Codes can be rolled from your profile; the old one stops working right away.
+- Later, not in v0.1: cross-server codes (`code@server`, your directory
+  forwarding to theirs through `.well-known`), and a notice from
+  `@pagr:<server>` so Element users know a request is waiting.
 
 **Voice.** Not in the terminal. `[ CALL ]` opens the room in Element Web in the
 browser, where the call button is. The header shows `● 3 IN CALL` while one is

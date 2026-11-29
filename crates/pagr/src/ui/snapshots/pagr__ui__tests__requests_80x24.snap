@@ -16,7 +16,7 @@ expression: light
           │                                                          │    2
           │                                                          │
     Arth  └──────────────────────────────────────────────────────────┘
-    ↳ al   ESC  EXIT                          ↵  ACCEPT   D  DECLINE
+    ↳ al   ESC  EXIT               ↵  ACCEPT   B  BLOCK   D  DECLINE
     Conve
 
                                                              No. Just you. ▶

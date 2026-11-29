@@ -7,16 +7,16 @@ expression: light
   CH│ NEW SERVER           │  Arthur  ░ ENCRYPTED                                                                                                    [ CALL ]
    G│ NEW CHANNEL       ⌃N │
     │ NEW DIRECT MESSAGE   │
-    │ JOIN ROOM            │
-   G│ INVITE            ⌃G │
+    │ ADD FRIEND           │
+   G│ JOIN ROOM            │
+    │ INVITE            ⌃G │
     │ REQUESTS             │
-    │ YOUR PROFILE         │
-   S│ LEAVE ROOM           │
+   S│ YOUR PROFILE         │
+    │ LEAVE ROOM           │
     │ LOG OUT              │
     │ QUIT              ⌃Q │
-    └──────────────────────┘
-  DIR
-  ▄▄▄  Arthur               ║
+  DI└──────────────────────┘
+  ▄▄▄
    ▄▄▄ direct               ║
                             ║
                             ║
