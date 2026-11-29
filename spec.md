@@ -1,10 +1,10 @@
-# den
+# pagr
 
 A chat app that lives in the terminal, for groups that want off Slack and Discord.
 
 ## Overview
 
-den is a Matrix client for the terminal, plus a website and a hosted server. It
+pagr is a Matrix client for the terminal, plus a website and a hosted server. It
 keeps the terminal, but it isn't an engineer's tool: no vim modes, mouse works,
 arrow keys move everywhere, every action is on screen, and the first run walks
 you through sign-up. Anyone who can paste one install line can use it.
@@ -16,14 +16,14 @@ nothing needs a hidden shortcut.
 
 Two ways in:
 
-- **Hosted.** Sign up on the website, get `@you:<domain>`, install the app, log
+- **Hosted.** Sign up on the website, get `@you:pagr.chat`, install the app, log
   in. We run the server.
-- **Self-hosted.** One command brings up your own den server for your group or
+- **Self-hosted.** One command brings up your own pagr server for your group or
   company. This is the v0.1 audience: people replacing Slack or Discord with
   something they own.
 
 It's Matrix underneath, so encryption, federation and Element on phones work
-from day one. den adds the terminal client, the look, and the onboarding.
+from day one. pagr adds the terminal client, the look, and the onboarding.
 
 **Look.** In the spirit of sacred.computer: everything monospace, black on white
 (dark mode too), square windows with a 1-column drop shadow, titles set into the
@@ -35,12 +35,12 @@ thing.
 
 **Pieces.**
 
-- `den` client: Rust, matrix-rust-sdk 0.20, ratatui. Login token and store key
+- `pagr` client: Rust, matrix-rust-sdk 0.20, ratatui. Login token and store key
   in the macOS Keychain, encrypted SQLite store.
 - Website: landing, sign-up, log in, profile (name, role, photo), download,
   docs. Black/white, same components as the app.
 - Hosted server: homeserver + auth service + Postgres + media store.
-- `den server`: the self-host bundle (compose file + setup wizard).
+- `pagr server`: the self-host bundle (compose file + setup wizard).
 
 **Screens (client).**
 
@@ -59,8 +59,8 @@ thing.
 `5343456`, shown big on your profile and easy to read out loud. Type someone's
 code under `FILE → ADD FRIEND` and they get a request; when they accept, you're
 friends and a DM opens. You never have to share or type a full Matrix ID. The
-den server keeps a small code → user directory next to the homeserver, and
-the request is an ordinary DM invite carrying a den marker, so Element users
+pagr server keeps a small code → user directory next to the homeserver, and
+the request is an ordinary DM invite carrying a pagr marker, so Element users
 still see a normal invite.
 
 - Codes are random, not sequential, and you can roll a new one from your
@@ -91,7 +91,7 @@ half-block `▀` rendering at 2 pixels per cell. Avatars are 4×2 cells in lists
   and iTerm2.
 - **Website:** sign-up → verify email → set profile photo → log in with the
   client, end to end with Playwright against staging.
-- **Self-host:** `den server init` on a fresh VM reaches a working sign-up in
+- **Self-host:** `pagr server init` on a fresh VM reaches a working sign-up in
   under 10 minutes, scripted.
 
 ## Effort level
@@ -110,14 +110,14 @@ Estimates, edit freely:
 | M2 | Client UI: switcher, chat, menu bar, themes | 2M |
 | M3 | Profiles + photos (site upload, terminal render) | 1M |
 | M4 | Website: landing, sign-up, login, profile, docs | 1.5M |
-| M5 | Hosted server + `den server` self-host bundle | 1.5M |
+| M5 | Hosted server + `pagr server` self-host bundle | 1.5M |
 | | **Total** | **8M** |
 
 ## Diagram (if applicable)
 
 ```
-                      ┌─────────────────────────── den server ───────────────────────────┐
- ┌─ den (terminal) ──┐│                                                                   │
+                      ┌─────────────────────────── pagr server ──────────────────────────┐
+ ┌─ pagr (terminal) ─┐│                                                                  │
  │ ratatui UI        ││  ┌─ homeserver ───┐    ┌─ auth service ───┐    ┌─ media ───────┐ │
  │ matrix-rust-sdk   ├┼─▶│ rooms, spaces  │◀──▶│ sign-up, login,  │    │ avatars,      │ │
  │ Keychain + SQLite ││  │ sync, E2EE     │    │ email verify,    │    │ uploads       │ │
@@ -127,9 +127,9 @@ Estimates, edit freely:
  └───────────────────┘│                                 │              └───────────────┘ │
  ┌─ website ─────────┐│                                 │                                │
  │ landing, sign-up, ├┼─────────────────────────────────┘                                │
- │ profile, docs     ││                                                                   │
- └───────────────────┘└───────────────────────────────────────────────────────────────────┘
-          hosted: we run one     ·     self-hosted: `den server init` runs one for you
+ │ profile, docs     ││                                                                  │
+ └───────────────────┘└──────────────────────────────────────────────────────────────────┘
+          hosted: we run one     ·     self-hosted: `pagr server init` runs one for you
 ```
 
 ## Open questions
@@ -137,8 +137,9 @@ Estimates, edit freely:
 1. **Homeserver.** Synapse + MAS (what matrix.org runs: mature, ~2 GB RAM) or
    Tuwunel/Continuwuity (Rust, ~200 MB, but web sign-up/OIDC support is
    unproven). Leaning Synapse + MAS for hosted; revisit for self-host.
-2. **Domain and name.** `den` is short but crowded. Need a domain for the site
-   and user IDs (`@you:<domain>`) before M4. User IDs can never change.
+2. **Domain.** `pagr.chat` is the name. Register it, plus `pagr.sh` or
+   `getpagr.com` as backups, before M4: user IDs (`@you:pagr.chat`) can never
+   change. The npm name `pagr` is taken; doesn't matter for a Rust binary.
 3. **Hosted pricing.** Free tier limits (storage, room size)? A box for the
    first ~500 users is about $20/month.
 4. **Sign-up abuse.** An open hosted server attracts spam. Email verification
@@ -162,7 +163,7 @@ Estimates, edit freely:
 
 v0.1 is done when:
 
-- `brew install den` (and a curl one-liner) installs the client.
+- `brew install pagr` (and a curl one-liner) installs the client.
 - First run offers **Log in** or **Create account** (opens the website), then
   asks for the recovery key to set up encryption.
 - Switcher, chat, profile and panel screens match the look above, light and
@@ -173,7 +174,7 @@ v0.1 is done when:
 - Every account has a friend code, and adding a friend by code works end to end.
 - The website handles sign-up with email verification, login, profile with
   photo, download and docs.
-- One hosted server is live, and `den server init` brings up a self-hosted one.
+- One hosted server is live, and `pagr server init` brings up a self-hosted one.
 
 ## Edge cases
 
@@ -190,9 +191,9 @@ v0.1 is done when:
   break table columns.
 - **Offline / flaky network.** Local echoes with `SENDING` / `FAILED` badges and
   retry; the app stays readable offline.
-- **Two devices.** Same account in den and Element at once: read state, edits
+- **Two devices.** Same account in pagr and Element at once: read state, edits
   and reactions stay in sync.
-- **Federated users.** Someone from matrix.org in a den room has no den role;
+- **Federated users.** Someone from matrix.org in a pagr room has no pagr role;
   fall back to their Matrix display name and avatar.
 - **Account deletion.** Deleting on the website deactivates the Matrix account
   and removes the photo, and says plainly that sent messages stay with the
@@ -206,5 +207,5 @@ v0.1 is done when:
   also blocks requests from them, even after they roll their code.
 - **Code collisions.** Generate, check for uniqueness, retry; a code that was
   rolled away isn't reissued for 90 days.
-- **Usernames.** Lowercase, no lookalike Unicode; `admin`, `support`, `den` and
+- **Usernames.** Lowercase, no lookalike Unicode; `admin`, `support`, `pagr` and
   similar are reserved.
