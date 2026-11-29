@@ -6,8 +6,13 @@ A chat app that lives in the terminal, for groups that want off Slack and Discor
 
 den is a Matrix client for the terminal, plus a website and a hosted server. It
 keeps the terminal, but it isn't an engineer's tool: no vim modes, mouse works,
-every action is on screen, and the first run walks you through sign-up. Anyone
-who can paste one install line can use it.
+arrow keys move everywhere, every action is on screen, and the first run walks
+you through sign-up. Anyone who can paste one install line can use it.
+
+**Navigation.** Arrows move through every list, table and menu: `↑ ↓` pick a
+row, `← →` change pages or move between panes (sidebar ↔ messages ↔ input),
+`↵` opens, `ESC` goes back. Mouse and arrows always do the same thing, and
+nothing needs a hidden shortcut.
 
 Two ways in:
 
@@ -63,6 +68,8 @@ half-block `▀` rendering at 2 pixels per cell. Avatars are 4×2 cells in lists
   side; a new device recovers history with the recovery key.
 - **UI:** ratatui `TestBackend` snapshot tests per screen at 80×24 and 160×48,
   light and dark.
+- **Navigation:** every screen can be reached and used with arrows, `↵` and
+  `ESC` alone. Scripted key runs, no mouse.
 - **Photos:** snapshot the half-block fallback; check by hand in kitty, Ghostty
   and iTerm2.
 - **Website:** sign-up → verify email → set profile photo → log in with the
