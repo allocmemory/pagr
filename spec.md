@@ -92,8 +92,9 @@ whose code it was.
   them and to open pagr to answer.
 - Codes can be rolled from your profile; the old one stops working right away.
 
-**Voice.** Not in the terminal. `[ CALL ]` opens Element Call for that room in
-the browser, and the header shows `● 3 IN CALL` while one is running.
+**Voice.** Not in the terminal. `[ CALL ]` opens the room in Element Web in the
+browser, where the call button is. The header shows `● 3 IN CALL` while one is
+running.
 
 **Photos in the terminal.** Kitty graphics protocol where supported (kitty,
 Ghostty, WezTerm), iTerm2 inline images where that's available, otherwise

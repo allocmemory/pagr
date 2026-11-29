@@ -1,0 +1,52 @@
+---
+source: crates/pagr/src/ui/mod.rs
+expression: light
+---
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                      ┌─ WELCOME TO PAGR ────────────────────────────────┐
+                                                      │                                                  │
+                                                      │  ✶ pagr  chat in the terminal                    │
+                                                      │                                                  │
+                                                      │   ▸ LOG IN                                       │
+                                                      │     CREATE ACCOUNT                               │
+                                                      │     SERVER   matrix.org                          │
+                                                      │                                                  │
+                                                      │  Signs in through your browser. No password      │
+                                                      │  here.                                           │
+                                                      │                                                  │
+                                                      │                                                  │
+                                                      └──────────────────────────────────────────────────┘
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ↑↓  MOVE   ↵  SELECT   ESC  QUIT

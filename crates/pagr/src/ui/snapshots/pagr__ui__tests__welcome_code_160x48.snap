@@ -1,0 +1,52 @@
+---
+source: crates/pagr/src/ui/mod.rs
+expression: light
+---
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                      ┌─ WELCOME TO PAGR ────────────────────────────────┐
+                                                      │                                                  │
+                                                      │  ✶ pagr  chat in the terminal                    │
+                                                      │                                                  │
+                                                      │  Open this link on any device:                   │
+                                                      │  https://account.matrix.org/link                 │
+                                                      │                                                  │
+                                                      │  CODE  4 F 7 K Q X                               │
+                                                      │                                                  │
+                                                      │  Waiting for you to approve…                     │
+                                                      │                                                  │
+                                                      │                                                  │
+                                                      └──────────────────────────────────────────────────┘
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ↵  OPEN LINK   ESC  CANCEL

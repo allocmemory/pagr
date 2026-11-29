@@ -1,0 +1,25 @@
+---
+source: crates/pagr/src/ui/mod.rs
+expression: light
+---
+  ✶  FILE   EDIT   VIEW                            @alloc:pagr.chat ●   HELP
+ ═════════════════════════════════════════════════════════════════════════════
+  Arthur  ░ ENCRYPTED                                                [ CALL ]
+
+
+    Arthur
+    Why are they all looking at me?
+
+          ┌─ REQUESTS ───────────────────────────────────────────────┐   .
+          │ NAME                        FROM                         │   e
+          │ secret plans                Ariadne                      │   . ▶
+          │                                                          │    2
+          │                                                          │
+    Arth  └──────────────────────────────────────────────────────────┘
+    ↳ al   ESC  EXIT                          ↵  ACCEPT   D  DECLINE
+    Conve
+
+                                                             No. Just you. ▶
+
+  Message
+  █

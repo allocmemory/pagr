@@ -1,9 +1,9 @@
 //! pagr: chat in the terminal.
-//!
-//! M1 ships only `pagr --plain`, a line-mode client for exercising the core by
-//! hand. The full-screen interface lands in M2.
 
+mod app;
 mod plain;
+mod runtime;
+mod ui;
 
 use anyhow::Result;
 use pagr_core::Accounts;
@@ -11,16 +11,20 @@ use pagr_core::secrets::platform_store;
 use std::sync::Arc;
 
 const USAGE: &str = "\
-usage: pagr --plain [--server <server>] [--profile <name>]
+usage: pagr [--dark | --light] [--profile <name>]
+       pagr --plain [--server <server>] [--profile <name>]
        pagr --logout [--profile <name>]
 
-  --server   Matrix server for a new login (default: matrix.org)
-  --profile  keep several accounts apart (default: default)";
+  --dark, --light  color theme (default: light, or PAGR_THEME)
+  --plain          line-mode client, no full screen
+  --server         Matrix server for a new --plain login (default: matrix.org)
+  --profile        keep several accounts apart (default: default)";
 
 #[derive(Default)]
 struct Args {
     plain: bool,
     logout: bool,
+    dark: Option<bool>,
     server: Option<String>,
     profile: Option<String>,
 }
@@ -32,6 +36,8 @@ fn parse() -> Result<Args, String> {
         match a.as_str() {
             "--plain" => args.plain = true,
             "--logout" => args.logout = true,
+            "--dark" => args.dark = Some(true),
+            "--light" => args.dark = Some(false),
             "--server" => args.server = Some(it.next().ok_or("--server needs a value")?),
             "--profile" => args.profile = Some(it.next().ok_or("--profile needs a value")?),
             "-h" | "--help" => return Err(String::new()),
@@ -86,8 +92,15 @@ async fn main() -> Result<()> {
     }
 
     if !args.plain {
-        eprintln!("The full pagr interface arrives in the next milestone. For now: pagr --plain");
-        std::process::exit(2);
+        let dark = args
+            .dark
+            .unwrap_or_else(|| std::env::var("PAGR_THEME").is_ok_and(|v| v == "dark"));
+        let theme = if dark {
+            ui::theme::Theme::dark()
+        } else {
+            ui::theme::Theme::light()
+        };
+        return runtime::run(accounts, profile.to_owned(), theme).await;
     }
 
     let server = args.server.as_deref().unwrap_or("matrix.org");
