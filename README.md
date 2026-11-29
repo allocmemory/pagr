@@ -24,6 +24,19 @@ Profile photos use your terminal's image protocol (kitty, iTerm2, sixel) and
 fall back to half-blocks. If your terminal acts up at startup, set
 `PAGR_IMAGES=halfblocks` to skip asking it.
 
+## Run your own server
+
+```sh
+pagr server init
+```
+
+Asks for your domain (plus optional email and Cloudflare Turnstile keys for
+open sign-up) and writes a folder with Synapse, the account service, Postgres,
+the friend-code directory and Caddy with automatic HTTPS. Then
+`docker compose up -d` in that folder. Without email, sign-up stays closed and
+you add people with one command; the wizard prints it. `backup.sh` in the
+folder backs everything up; its first lines show how to run it nightly.
+
 ## Develop
 
 ```sh
