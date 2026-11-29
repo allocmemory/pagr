@@ -1,0 +1,16 @@
+# One entry point for clients: http://localhost:18008
+# Password (compat) login, logout and refresh belong to MAS; the rest to Synapse.
+:8008 {
+	@compat path_regexp ^/_matrix/client/(r0|v3|unstable)/(login|logout|refresh)
+	handle @compat {
+		reverse_proxy mas:8080
+	}
+	handle /.well-known/matrix/client {
+		header Content-Type application/json
+		header Access-Control-Allow-Origin *
+		respond `{"m.homeserver":{"base_url":"http://localhost:18008"}}`
+	}
+	handle {
+		reverse_proxy synapse:8008
+	}
+}
