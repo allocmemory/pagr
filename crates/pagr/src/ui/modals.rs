@@ -12,7 +12,7 @@ use ratatui::style::Style;
 use unicode_width::UnicodeWidthStr;
 
 /// A centered window with a titled box inside; returns the box's inner area.
-fn dialog(app: &App, buf: &mut Buffer, w: u16, h: u16, title: &str) -> Rect {
+pub fn dialog(app: &App, buf: &mut Buffer, w: u16, h: u16, title: &str) -> Rect {
     let t = &app.theme;
     let a = buf.area;
     let w = w.min(a.width.saturating_sub(4));
@@ -30,7 +30,7 @@ fn dialog(app: &App, buf: &mut Buffer, w: u16, h: u16, title: &str) -> Rect {
 }
 
 /// Key buttons along the bottom row of a dialog: left group, right group.
-fn buttons(
+pub fn buttons(
     app: &App,
     buf: &mut Buffer,
     inner: Rect,
@@ -291,6 +291,9 @@ pub fn render(app: &App, modal: &Modal, buf: &mut Buffer) {
                 &[("↵", "OK", Hit::Key(KeyCode::Enter))],
             );
         }
+        Modal::Members { sel } => super::people::members(app, buf, *sel),
+        Modal::MemberActions { sel } => super::people::member_actions(app, buf, *sel),
+        Modal::Profile { sel } => super::people::profile(app, buf, *sel),
         Modal::RecoverySetup => {
             let inner = dialog(app, buf, 60, 10, "PROTECT YOUR MESSAGES");
             let body = "Create a recovery key. It's the only way to read your old encrypted messages on a new device.";

@@ -6,6 +6,7 @@
 pub mod device_flow;
 pub mod engine;
 pub mod model;
+pub mod profiles;
 pub mod secrets;
 pub mod session;
 

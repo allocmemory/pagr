@@ -141,15 +141,6 @@ pub fn button(buf: &mut Buffer, x: u16, y: u16, label: &str, active: bool, t: &T
     text(buf, x, y, &l, l.width() as u16, style)
 }
 
-/// An avatar block: a filled square, `w` cols × `h` rows.
-pub fn avatar(buf: &mut Buffer, x: u16, y: u16, w: u16, h: u16, t: &Theme) {
-    fill(
-        buf,
-        Rect::new(x, y, w, h).intersection(buf.area),
-        Style::new().bg(t.avatar),
-    );
-}
-
 /// Word-wrap to `width` columns. Long words are split.
 pub fn wrap(s: &str, width: usize) -> Vec<String> {
     let width = width.max(1);

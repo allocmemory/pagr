@@ -33,6 +33,35 @@ pub struct RoomSummary {
     pub encrypted: bool,
     /// For invites: who sent it.
     pub inviter: Option<String>,
+    /// `mxc://` URI of the room's picture; for DMs, the other person's photo.
+    pub avatar: Option<String>,
+}
+
+/// Someone in a room, with their role in the room's server (space).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Member {
+    pub user_id: OwnedUserId,
+    pub name: String,
+    pub avatar: Option<String>,
+    /// Free text like "Webmaster", from the `chat.pagr.role` state event.
+    pub role: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Members {
+    pub room: OwnedRoomId,
+    /// The server (space) roles come from, if the room is in one.
+    pub space: Option<(OwnedRoomId, String)>,
+    pub members: Vec<Member>,
+    /// Whether you may set roles where they're stored.
+    pub can_set_roles: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Profile {
+    pub user_id: OwnedUserId,
+    pub name: Option<String>,
+    pub avatar: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

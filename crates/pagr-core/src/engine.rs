@@ -7,6 +7,9 @@ use anyhow::{Context, Result, anyhow};
 use eyeball_im::Vector;
 use futures_util::StreamExt;
 use matrix_sdk::room::edit::EditedContent;
+use matrix_sdk::ruma::events::space::{
+    child::SpaceChildEventContent, parent::SpaceParentEventContent,
+};
 use matrix_sdk::{
     Client, LoopCtrl, Room, RoomState,
     config::SyncSettings,
@@ -104,6 +107,28 @@ pub enum Cmd {
     Recover {
         key: String,
     },
+    /// Download a small thumbnail for an `mxc://` URI.
+    FetchAvatar {
+        mxc: String,
+    },
+    /// Members of a room, with their roles in its server.
+    Members {
+        room: OwnedRoomId,
+    },
+    /// Set someone's role in a server (the room roles are stored in).
+    SetRole {
+        source: OwnedRoomId,
+        user: OwnedUserId,
+        role: String,
+    },
+    MyProfile,
+    SetName {
+        name: String,
+    },
+    /// Upload a profile photo from a file; it's shrunk and re-encoded first.
+    SetPhoto {
+        path: std::path::PathBuf,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -125,6 +150,12 @@ pub enum Event {
     Recovered,
     /// The server no longer accepts this session; log in again.
     SessionEnded,
+    Avatar {
+        mxc: String,
+        bytes: Vec<u8>,
+    },
+    Members(crate::model::Members),
+    Profile(crate::model::Profile),
     /// A room the user just created or joined.
     Created(OwnedRoomId),
     SyncError(String),
@@ -381,10 +412,27 @@ impl Worker {
                 let room = self.client.create_room(req).await?;
                 let id = room.room_id().to_owned();
                 if let Some(space) = space {
-                    self.spaces
-                        .add_child_to_space(id.clone(), space)
+                    // Written directly: SpaceService checks permissions against
+                    // local state, which a just-created server doesn't have
+                    // until the next sync. The homeserver enforces them anyway.
+                    let space_room = self.room(&space)?;
+                    let via = vec![
+                        self.client
+                            .user_id()
+                            .ok_or_else(|| anyhow!("not logged in"))?
+                            .server_name()
+                            .to_owned(),
+                    ];
+                    space_room
+                        .send_state_event_for_key(&id, SpaceChildEventContent::new(via.clone()))
                         .await
-                        .context("adding the channel to the space")?;
+                        .context("adding the channel to the server")?;
+                    if let Err(e) = room
+                        .send_state_event_for_key(&space, SpaceParentEventContent::new(via))
+                        .await
+                    {
+                        tracing::warn!("couldn't link the channel back to its server: {e:#}");
+                    }
                 }
                 let _ = self.tx.send(Event::Created(id));
             }
@@ -426,6 +474,43 @@ impl Worker {
                     .await
                     .context("that recovery key didn't work")?;
                 let _ = self.tx.send(Event::Recovered);
+            }
+            Cmd::FetchAvatar { mxc } => {
+                // Off the command loop: a slow download shouldn't stall typing.
+                let client = self.client.clone();
+                let tx = self.tx.clone();
+                tokio::spawn(async move {
+                    match crate::profiles::fetch_avatar(&client, &mxc).await {
+                        Ok(bytes) => {
+                            let _ = tx.send(Event::Avatar { mxc, bytes });
+                        }
+                        Err(e) => tracing::debug!("avatar {mxc}: {e:#}"),
+                    }
+                });
+            }
+            Cmd::Members { room } => {
+                let m = crate::profiles::members(&self.client, &self.spaces, &room).await?;
+                let _ = self.tx.send(Event::Members(m));
+            }
+            Cmd::SetRole { source, user, role } => {
+                crate::profiles::set_role(&self.client, &source, &user, &role).await?;
+            }
+            Cmd::MyProfile => {
+                let p = crate::profiles::my_profile(&self.client).await?;
+                let _ = self.tx.send(Event::Profile(p));
+            }
+            Cmd::SetName { name } => {
+                self.client
+                    .account()
+                    .set_display_name(Some(name.trim()))
+                    .await?;
+                let p = crate::profiles::my_profile(&self.client).await?;
+                let _ = self.tx.send(Event::Profile(p));
+            }
+            Cmd::SetPhoto { path } => {
+                crate::profiles::set_photo(&self.client, &path).await?;
+                let p = crate::profiles::my_profile(&self.client).await?;
+                let _ = self.tx.send(Event::Profile(p));
             }
         }
         Ok(())
@@ -493,6 +578,19 @@ impl Worker {
                 None
             };
             let counts = room.unread_notification_counts();
+            let mut avatar = room.avatar_url().map(|u| u.to_string());
+            if avatar.is_none() && kind == RoomKind::Direct {
+                // A DM shows the other person's photo.
+                for target in room.direct_targets() {
+                    if let Some(uid) = target.as_user_id()
+                        && let Ok(Some(m)) = room.get_member_no_sync(uid).await
+                        && let Some(url) = m.avatar_url()
+                    {
+                        avatar = Some(url.to_string());
+                        break;
+                    }
+                }
+            }
             out.push(RoomSummary {
                 id: room.room_id().to_owned(),
                 name,
@@ -503,6 +601,7 @@ impl Worker {
                 mentions: counts.highlight_count,
                 encrypted: room.encryption_state().is_encrypted(),
                 inviter,
+                avatar,
             });
         }
         out.sort_by_key(|a| a.name.to_lowercase());

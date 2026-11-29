@@ -73,8 +73,8 @@ credit line.
   CAPS, role underneath. Your own profile shows your friend code big.
 - **Roles.** Per space: you can be `Webmaster` in one server and
   `Staff Janitor` in another. Stored as a `chat.pagr.role` state event
-  (state key = user ID) in each space; set by space admins, or by yourself if
-  the space allows it.
+  (state key `user/` + user ID; a bare user ID is reserved for that user) in
+  each space; set by space admins, or by yourself if the space allows it.
 - **Panels.** Room info, settings and errors are titled boxes like
   `SACRED CLI / TEMPLATE`: PROJECT / VERSION / STATUS rows.
 
@@ -199,7 +199,7 @@ Decided 2026-11-29:
 | Hosting | Hetzner VPS, ~$15/month | Fly/AWS: 3–5× the cost |
 | sacred.computer | Own components, no public credit | Footer credit |
 | Account creation | Web, launched from the app; OIDC device flow | Password in terminal: no captcha there |
-| Roles | Per space, `chat.pagr.role` state event | One global role: servers expect their own |
+| Roles | Per space, `chat.pagr.role` state event keyed `user/@id` | One global role: servers expect their own |
 | Backup domains | pagr.chat only | pagr.sh / getpagr.com: no brand to protect yet |
 
 Nothing open.

@@ -1,0 +1,25 @@
+---
+source: crates/pagr/src/ui/mod.rs
+expression: light
+---
+  ✶  FILE   EDIT   VIEW                            @alloc:pagr.chat ●   HELP
+ ═══════                                                                ══════
+  Arthur  ┌─ MEMBERS · FRIENDS · 3 ──────────────────────────────────┐   LL ]
+          │ ▄▄▄  A  ▄▄▄                                              │
+          │  ▄▄▄     ▄▄▄                                             │
+    Arth  │                                                          │
+    Why   │ ▄▄▄  ARTHUR                                              │
+          │  ▄▄▄ Webmaster                                           │
+          │  A   ARIADNE                                             │   .
+          │      Architect                                           │   e
+          │ ▄▄▄  ALLOC                                               │   . ▶
+          │  ▄▄▄ @alloc:pagr.chat                                    │    2
+          │                                                          │
+    Arth  │                                                          │
+    ↳ al  │                                                          │
+    Conv  │                                                          │
+          │                                                          │
+          │                                                          │   . ▶
+          │                                                          │
+  Messag  └──────────────────────────────────────────────────────────┘
+  █        ESC  CLOSE                                     ↵  ACTIONS

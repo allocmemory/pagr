@@ -1,6 +1,7 @@
 //! pagr: chat in the terminal.
 
 mod app;
+mod avatars;
 mod plain;
 mod runtime;
 mod ui;

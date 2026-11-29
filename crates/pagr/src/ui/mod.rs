@@ -3,6 +3,7 @@
 
 pub mod chat;
 pub mod modals;
+pub mod people;
 pub mod theme;
 pub mod welcome;
 pub mod widgets;
@@ -333,6 +334,28 @@ mod tests {
             key: "EsTc 9Jx2 hQ4m Lb7p Vr3k Nn8d Wz5t Ya6c Pq1s Fg2h Kk4j Mm7u".into(),
         });
         both_sizes("recovery_key", &mut app);
+    }
+
+    #[test]
+    fn members_screen() {
+        let mut app = fixture();
+        app.update(ctrl('p'));
+        members_fixture(&mut app);
+        both_sizes("members", &mut app);
+    }
+
+    #[test]
+    fn profile_screen() {
+        let mut app = fixture();
+        app.act(Action::Profile);
+        app.update(Msg::Core(pagr_core::Event::Profile(
+            pagr_core::model::Profile {
+                user_id: pagr_core::matrix_sdk::ruma::owned_user_id!("@alloc:pagr.chat"),
+                name: Some("alloc".into()),
+                avatar: Some("mxc://pagr.chat/alloc".into()),
+            },
+        )));
+        both_sizes("profile", &mut app);
     }
 
     #[test]

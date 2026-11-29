@@ -316,6 +316,13 @@ impl Plain {
                 println!("  old messages on a new device:\n\n    {key}\n");
             }
             Event::Recovered => println!("* recovery key accepted"),
+            Event::Avatar { .. } | Event::Profile(_) => {}
+            Event::Members(m) => {
+                for member in m.members {
+                    let role = member.role.map(|r| format!("  {r}")).unwrap_or_default();
+                    println!("  {}  {}{role}", member.name, member.user_id);
+                }
+            }
             Event::SessionEnded => {
                 println!("! your session ended; run pagr --logout, then log in again")
             }
