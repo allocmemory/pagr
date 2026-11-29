@@ -12,4 +12,5 @@ pub mod session;
 pub use device_flow::{DeviceCode, DeviceLogin};
 pub use engine::{Cmd, Engine, Event};
 pub use matrix_sdk;
+pub use matrix_sdk_ui::timeline::TimelineEventItemId as ItemId;
 pub use session::Accounts;

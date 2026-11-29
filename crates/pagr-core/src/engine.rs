@@ -254,13 +254,19 @@ async fn sync_loop(client: Client, changed: Arc<Notify>, tx: mpsc::UnboundedSend
 async fn watch_recovery(client: Client, tx: mpsc::UnboundedSender<Event>) {
     let recovery = client.encryption().recovery();
     let mut states = recovery.state_stream();
+    let mut last = None;
     while let Some(state) = states.next().await {
-        let _ = tx.send(Event::Recovery(match state {
+        let state = match state {
             RecoveryState::Disabled => Recovery::NotSetUp,
             RecoveryState::Incomplete => Recovery::Incomplete,
             RecoveryState::Enabled => Recovery::Enabled,
             _ => Recovery::Unknown,
-        }));
+        };
+        // The stream repeats on unrelated changes; only report real ones.
+        if last.as_ref() != Some(&state) {
+            last = Some(state.clone());
+            let _ = tx.send(Event::Recovery(state));
+        }
     }
 }
 

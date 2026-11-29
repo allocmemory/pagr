@@ -91,7 +91,15 @@ pub fn client_metadata() -> Result<Raw<ClientMetadata>> {
 impl DeviceLogin {
     /// Register pagr with the server's account service and ask for a code.
     pub async fn start(client: &Client) -> Result<Self> {
-        let oauth = client.oauth();
+        // `register_client` stores the client ID inside whatever client runs it,
+        // and the SDK refuses to set auth data twice, so `restore_session` on the
+        // real client would panic. Register through a throwaway client instead.
+        let registrar = Client::builder()
+            .homeserver_url(client.homeserver())
+            .build()
+            .await
+            .context("connecting to the account service")?;
+        let oauth = registrar.oauth();
         let server = oauth
             .server_metadata()
             .await
