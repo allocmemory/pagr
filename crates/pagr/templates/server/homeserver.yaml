@@ -1,0 +1,31 @@
+server_name: "{{DOMAIN}}"
+public_baseurl: "https://{{DOMAIN}}/"
+pid_file: /data/homeserver.pid
+report_stats: false
+listeners:
+  - port: 8008
+    type: http
+    x_forwarded: true
+    bind_addresses: ["0.0.0.0"]
+    resources:
+      - names: [client, federation]
+database:
+  name: psycopg2
+  args:
+    user: synapse
+    password: "{{SYNAPSE_DB_PASSWORD}}"
+    dbname: synapse
+    host: postgres
+    cp_min: 5
+    cp_max: 10
+log_config: "/data/{{DOMAIN}}.log.config"
+media_store_path: /data/media_store
+signing_key_path: "/data/{{DOMAIN}}.signing.key"
+max_upload_size: 100M
+enable_registration: false
+
+# Accounts, sign-up and login live in the account service (MAS).
+matrix_authentication_service:
+  enabled: true
+  endpoint: "http://mas:8080/"
+  secret: "{{MAS_SECRET}}"

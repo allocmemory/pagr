@@ -3057,6 +3057,7 @@ dependencies = [
  "image",
  "insta",
  "pagr-core",
+ "rand 0.9.5",
  "ratatui",
  "ratatui-image",
  "tokio",

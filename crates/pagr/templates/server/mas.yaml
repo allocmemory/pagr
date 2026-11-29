@@ -1,0 +1,37 @@
+http:
+  listeners:
+    - name: web
+      resources:
+        - name: discovery
+        - name: human
+        - name: oauth
+        - name: compat
+        - name: graphql
+        - name: assets
+      binds:
+        - address: "[::]:8080"
+    - name: internal
+      resources:
+        - name: health
+      binds:
+        - address: "[::]:8081"
+  trusted_proxies: ["192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/10", "127.0.0.1/8"]
+  public_base: "https://account.{{DOMAIN}}/"
+  issuer: "https://account.{{DOMAIN}}/"
+database:
+  uri: "postgresql://mas:{{MAS_DB_PASSWORD}}@postgres/mas"
+{{EMAIL}}
+passwords:
+  enabled: true
+  schemes:
+    - version: 1
+      algorithm: argon2id
+  minimum_complexity: 3
+account:
+  password_registration_enabled: {{OPEN_SIGNUP}}
+{{CAPTCHA}}
+matrix:
+  kind: synapse
+  homeserver: "{{DOMAIN}}"
+  secret: "{{MAS_SECRET}}"
+  endpoint: "http://synapse:8008/"

@@ -1,0 +1,35 @@
+# HTTPS certificates come from Let's Encrypt automatically.
+# DNS: point {{DOMAIN}} and account.{{DOMAIN}} at this machine.
+
+{{DOMAIN}} {
+	# Password (compat) login, logout and refresh belong to the account service.
+	@compat path_regexp ^/_matrix/client/(r0|v3|unstable)/(login|logout|refresh)
+	handle @compat {
+		reverse_proxy mas:8080
+	}
+	handle /_pagr/* {
+		reverse_proxy directory:8090
+	}
+	handle /.well-known/matrix/server {
+		header Content-Type application/json
+		respond `{"m.server":"{{DOMAIN}}:443"}`
+	}
+	handle /.well-known/matrix/client {
+		header Content-Type application/json
+		header Access-Control-Allow-Origin *
+		respond `{"m.homeserver":{"base_url":"https://{{DOMAIN}}"}}`
+	}
+	handle /_matrix/* {
+		reverse_proxy synapse:8008
+	}
+	handle /_synapse/client/* {
+		reverse_proxy synapse:8008
+	}
+	handle {
+		respond "This is a pagr server. Get pagr at https://pagr.chat" 200
+	}
+}
+
+account.{{DOMAIN}} {
+	reverse_proxy mas:8080
+}

@@ -4,6 +4,7 @@ mod app;
 mod avatars;
 mod plain;
 mod runtime;
+mod server_init;
 mod ui;
 
 use anyhow::Result;
@@ -15,6 +16,7 @@ const USAGE: &str = "\
 usage: pagr [--dark | --light] [--profile <name>]
        pagr --plain [--server <server>] [--profile <name>]
        pagr --logout [--profile <name>]
+       pagr server init          set up your own pagr server
 
   --dark, --light  color theme (default: light, or PAGR_THEME)
   --plain          line-mode client, no full screen
@@ -55,6 +57,18 @@ async fn main() -> Result<()> {
             .with_env_filter(tracing_subscriber::EnvFilter::from_env("PAGR_LOG"))
             .with_writer(std::io::stderr)
             .init();
+    }
+
+    // `pagr server init …` sets up a server; it needs no account.
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    if raw.first().map(String::as_str) == Some("server") {
+        return match raw.get(1).map(String::as_str) {
+            Some("init") => server_init::run(&raw[2..]),
+            _ => {
+                eprintln!("{}", server_init::USAGE);
+                std::process::exit(2);
+            }
+        };
     }
 
     let args = match parse() {
