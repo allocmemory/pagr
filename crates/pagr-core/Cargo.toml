@@ -1,5 +1,5 @@
 [package]
-name = "den-core"
+name = "pagr-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
