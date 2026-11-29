@@ -92,7 +92,10 @@ impl DeviceLogin {
     /// Register pagr with the server's account service and ask for a code.
     pub async fn start(client: &Client) -> Result<Self> {
         let oauth = client.oauth();
-        let server = oauth.server_metadata().await.context("this server doesn't offer OAuth login")?;
+        let server = oauth
+            .server_metadata()
+            .await
+            .context("this server doesn't offer OAuth login")?;
         let device_endpoint = server
             .device_authorization_endpoint
             .clone()
@@ -107,7 +110,9 @@ impl DeviceLogin {
         let device_id = DeviceId::new();
         let scope = format!("{SCOPE_API} {SCOPE_DEVICE_PREFIX}{device_id}");
 
-        let http = reqwest::Client::builder().user_agent(concat!("pagr/", env!("CARGO_PKG_VERSION"))).build()?;
+        let http = reqwest::Client::builder()
+            .user_agent(concat!("pagr/", env!("CARGO_PKG_VERSION")))
+            .build()?;
         let resp = http
             .post(device_endpoint)
             .form(&[("client_id", client_id.as_str()), ("scope", scope.as_str())])
@@ -167,7 +172,10 @@ impl DeviceLogin {
                 "slow_down" => self.interval += Duration::from_secs(5),
                 "access_denied" => bail!("the login was declined"),
                 "expired_token" => bail!("the login code expired"),
-                other => bail!("login failed: {other} {}", err.error_description.unwrap_or_default()),
+                other => bail!(
+                    "login failed: {other} {}",
+                    err.error_description.unwrap_or_default()
+                ),
             }
         };
 
@@ -180,19 +188,27 @@ impl DeviceLogin {
             .error_for_status()?
             .json()
             .await?;
-        let device_id = whoami.device_id.ok_or_else(|| anyhow!("server returned no device id"))?;
+        let device_id = whoami
+            .device_id
+            .ok_or_else(|| anyhow!("server returned no device id"))?;
 
         let session = OAuthSession {
             client_id: self.client_id,
             user: UserSession {
-                meta: SessionMeta { user_id: whoami.user_id, device_id },
+                meta: SessionMeta {
+                    user_id: whoami.user_id,
+                    device_id,
+                },
                 tokens: SessionTokens {
                     access_token: tokens.access_token,
                     refresh_token: tokens.refresh_token,
                 },
             },
         };
-        client.oauth().restore_session(session.clone(), Default::default()).await?;
+        client
+            .oauth()
+            .restore_session(session.clone(), Default::default())
+            .await?;
         Ok(session)
     }
 }

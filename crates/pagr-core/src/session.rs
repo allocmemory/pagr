@@ -103,10 +103,16 @@ impl Accounts {
         let client = self.build(profile, stored.homeserver.as_str()).await?;
         match stored.auth {
             StoredAuth::OAuth { session } => {
-                client.oauth().restore_session(session, Default::default()).await?
+                client
+                    .oauth()
+                    .restore_session(session, Default::default())
+                    .await?
             }
             StoredAuth::Password { session } => {
-                client.matrix_auth().restore_session(session, Default::default()).await?
+                client
+                    .matrix_auth()
+                    .restore_session(session, Default::default())
+                    .await?
             }
         }
         self.watch_tokens(profile, &client);
@@ -165,8 +171,14 @@ impl Accounts {
             AuthSession::Matrix(session) => StoredAuth::Password { session },
             _ => return Err(anyhow!("unsupported session type")),
         };
-        let stored = Stored { homeserver: client.homeserver(), auth };
-        self.secrets.set(&Self::session_key(profile), &serde_json::to_string(&stored)?)
+        let stored = Stored {
+            homeserver: client.homeserver(),
+            auth,
+        };
+        self.secrets.set(
+            &Self::session_key(profile),
+            &serde_json::to_string(&stored)?,
+        )
     }
 
     /// Keep saved tokens current as the SDK refreshes them.

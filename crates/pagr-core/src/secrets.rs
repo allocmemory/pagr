@@ -38,7 +38,9 @@ impl SecretStore for Keychain {
     fn get(&self, key: &str) -> Result<Option<String>> {
         use security_framework::passwords::get_generic_password;
         match get_generic_password(SERVICE, key) {
-            Ok(bytes) => Ok(Some(String::from_utf8(bytes).context("secret is not UTF-8")?)),
+            Ok(bytes) => Ok(Some(
+                String::from_utf8(bytes).context("secret is not UTF-8")?,
+            )),
             // errSecItemNotFound
             Err(e) if e.code() == -25300 => Ok(None),
             Err(e) => Err(e).context("reading from the Keychain"),
@@ -68,7 +70,10 @@ pub struct FileStore {
 
 impl FileStore {
     pub fn new(path: PathBuf) -> Self {
-        Self { path, lock: Mutex::new(()) }
+        Self {
+            path,
+            lock: Mutex::new(()),
+        }
     }
 
     fn load(&self) -> Result<BTreeMap<String, String>> {
@@ -127,7 +132,10 @@ impl SecretStore for MemoryStore {
         Ok(self.0.lock().unwrap().get(key).cloned())
     }
     fn set(&self, key: &str, value: &str) -> Result<()> {
-        self.0.lock().unwrap().insert(key.to_owned(), value.to_owned());
+        self.0
+            .lock()
+            .unwrap()
+            .insert(key.to_owned(), value.to_owned());
         Ok(())
     }
     fn delete(&self, key: &str) -> Result<()> {
@@ -154,7 +162,10 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode = std::fs::metadata(dir.join("secrets.json")).unwrap().permissions().mode();
+            let mode = std::fs::metadata(dir.join("secrets.json"))
+                .unwrap()
+                .permissions()
+                .mode();
             assert_eq!(mode & 0o777, 0o600);
         }
         std::fs::remove_dir_all(dir).ok();
