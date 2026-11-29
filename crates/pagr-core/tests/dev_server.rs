@@ -208,6 +208,45 @@ async fn encrypted_chat_and_history_recovery() -> Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_revoked_session_ends_cleanly() -> Result<()> {
+    let Some(hs) = server() else {
+        eprintln!("PAGR_DEV_SERVER not set; skipping");
+        return Ok(());
+    };
+    let name = register("gone")?;
+    let acc = accounts("gone");
+    let client = acc.login_password("gone", &hs, &name, PASSWORD).await?;
+    let mut e = Engine::start(client);
+    wait_for(&mut e, |ev| matches!(ev, Event::Ready { .. }).then_some(())).await?;
+
+    let out = Command::new("docker")
+        .args(["compose", "-f"])
+        .arg(compose_file())
+        .args(["run", "--rm", "--no-deps", "mas", "manage", "kill-sessions"])
+        .args(["--config", "/config/config.yaml", &name])
+        .output()?;
+    if !out.status.success() {
+        bail!(
+            "kill-sessions failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    // Sync must stop and say so, not retry forever.
+    timeout(WAIT, async {
+        loop {
+            match e.events.recv().await {
+                Some(Event::SessionEnded) => return Ok(()),
+                Some(_) => {}
+                None => bail!("engine stopped without SessionEnded"),
+            }
+        }
+    })
+    .await
+    .context("no SessionEnded after the server revoked the session")?
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn device_login_issues_a_code() -> Result<()> {
     let Some(hs) = server() else {
         eprintln!("PAGR_DEV_SERVER not set; skipping");

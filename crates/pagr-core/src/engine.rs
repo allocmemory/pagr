@@ -46,7 +46,7 @@ use std::time::Duration;
 use tokio::sync::{Notify, mpsc};
 use tokio::task::JoinHandle;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Cmd {
     /// Show this room's timeline; replaces whatever was open.
     Open(OwnedRoomId),
@@ -108,7 +108,7 @@ pub enum Cmd {
 
 #[derive(Debug, Clone)]
 pub enum Event {
-    /// First sync finished; the room list is real now.
+    /// First sync finished (it returns at once); the room list is current.
     Ready {
         user_id: OwnedUserId,
     },
@@ -123,6 +123,8 @@ pub enum Event {
     RecoveryKey(String),
     /// The recovery key was accepted; old history will decrypt.
     Recovered,
+    /// The server no longer accepts this session; log in again.
+    SessionEnded,
     /// A room the user just created or joined.
     Created(OwnedRoomId),
     SyncError(String),
@@ -182,6 +184,7 @@ async fn run(
     let changed = Arc::new(Notify::new());
     let sync = tokio::spawn(sync_loop(client.clone(), changed.clone(), tx.clone()));
     let recovery = tokio::spawn(watch_recovery(client.clone(), tx.clone()));
+    let session = tokio::spawn(watch_session(client.clone(), tx.clone()));
 
     let mut w = Worker {
         spaces: SpaceService::new(client.clone()).await,
@@ -208,45 +211,79 @@ async fn run(
     }
     sync.abort();
     recovery.abort();
+    session.abort();
 }
 
 async fn sync_loop(client: Client, changed: Arc<Notify>, tx: mpsc::UnboundedSender<Event>) {
-    let mut announced = false;
+    // Cached rooms go to the UI right away.
+    changed.notify_one();
+
+    let ready_sent = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let mut backoff = Duration::from_secs(1);
     loop {
         let changed = changed.clone();
         let tx2 = tx.clone();
+        let ready_sent = ready_sent.clone();
         let user_id = client.user_id().map(ToOwned::to_owned);
-        let first = Arc::new(std::sync::atomic::AtomicBool::new(!announced));
-        let first2 = first.clone();
+        // The first sync returns at once instead of long-polling for 30s, so a
+        // restored session is "ready" in about a second.
+        let settings = SyncSettings::default()
+            .timeout(Duration::from_secs(30))
+            .ignore_timeout_on_first_sync(true);
         let result = client
-            .sync_with_callback(
-                SyncSettings::default().timeout(Duration::from_secs(30)),
-                move |_| {
-                    let changed = changed.clone();
-                    let tx = tx2.clone();
-                    let user_id = user_id.clone();
-                    let first = first2.clone();
-                    async move {
-                        if first.swap(false, std::sync::atomic::Ordering::SeqCst)
-                            && let Some(user_id) = user_id
-                        {
-                            let _ = tx.send(Event::Ready { user_id });
-                        }
-                        changed.notify_one();
-                        LoopCtrl::Continue
+            .sync_with_callback(settings, move |_| {
+                let changed = changed.clone();
+                let tx = tx2.clone();
+                let ready_sent = ready_sent.clone();
+                let user_id = user_id.clone();
+                async move {
+                    if !ready_sent.swap(true, std::sync::atomic::Ordering::SeqCst)
+                        && let Some(user_id) = user_id
+                    {
+                        let _ = tx.send(Event::Ready { user_id });
                     }
-                },
-            )
+                    changed.notify_one();
+                    LoopCtrl::Continue
+                }
+            })
             .await;
-        announced = announced || !first.load(std::sync::atomic::Ordering::SeqCst);
         match result {
             Ok(()) => return,
             Err(e) => {
+                if session_is_dead(&e) {
+                    let _ = tx.send(Event::SessionEnded);
+                    return;
+                }
                 let _ = tx.send(Event::SyncError(format!("{e:#}")));
                 tokio::time::sleep(backoff).await;
                 backoff = (backoff * 2).min(Duration::from_secs(30));
             }
+        }
+    }
+}
+
+/// True when retrying can't help: the server revoked the token or no longer
+/// knows this app (its registration was removed, e.g. the server was reset).
+///
+/// The SDK only flags `invalid_grant` as a rejected session; `invalid_client`
+/// would make sync retry forever. Its error types for this live in private
+/// modules, so we match the message.
+fn session_is_dead(e: &matrix_sdk::Error) -> bool {
+    use matrix_sdk::ruma::api::error::ErrorKind;
+    if matches!(e.client_api_error_kind(), Some(ErrorKind::UnknownToken(_))) {
+        return true;
+    }
+    let msg = format!("{e:#}");
+    msg.contains("failed to refresh token")
+        && (msg.contains("invalid_grant") || msg.contains("invalid_client"))
+}
+
+/// Report when the SDK itself decides the session is gone.
+async fn watch_session(client: Client, tx: mpsc::UnboundedSender<Event>) {
+    let mut changes = client.subscribe_to_session_changes();
+    while let Ok(change) = changes.recv().await {
+        if matches!(change, matrix_sdk::SessionChange::UnknownToken(_)) {
+            let _ = tx.send(Event::SessionEnded);
         }
     }
 }
