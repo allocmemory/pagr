@@ -43,12 +43,12 @@ credit line.
   later, WSL works. Encrypted SQLite store. Logs in through the account service
   (OIDC device flow), so a password is never typed into the terminal.
 - **Website.** `pagr.chat` is a Zola static site on Cloudflare: landing,
-  download, docs. `pagr.chat/@name` is a public profile page (photo, name,
-  role, friend code) served by a Cloudflare Worker that reads the Matrix
-  profile.
+  download, docs. `pagr.chat/@name` is a public profile page (photo, name, and
+  your friend code if you turn that on) served by a Cloudflare Worker that
+  reads the Matrix profile.
 - **Account service.** `account.pagr.chat` is MAS with pagr-styled templates:
   sign-up, log in, email verify, password, sessions, delete account. A small
-  profile editor page there signs in through MAS and sets name, role and photo
+  profile editor page there signs in through MAS and sets name and photo
   through the Matrix API. MAS itself doesn't manage profiles.
 - **Server bundle.** One docker compose: Synapse, MAS, Postgres,
   `pagr-directory` (friend codes, small Rust service), Caddy (TLS,
@@ -71,6 +71,10 @@ credit line.
   here, not in your chat list.
 - **Profile / members.** A row of avatar photos, then a list: photo, NAME IN
   CAPS, role underneath. Your own profile shows your friend code big.
+- **Roles.** Per space: you can be `Webmaster` in one server and
+  `Staff Janitor` in another. Stored as a `chat.pagr.role` state event
+  (state key = user ID) in each space; set by space admins, or by yourself if
+  the space allows it.
 - **Panels.** Room info, settings and errors are titled boxes like
   `SACRED CLI / TEMPLATE`: PROJECT / VERSION / STATUS rows.
 
@@ -194,13 +198,10 @@ Decided 2026-11-29:
 | Hosting | Hetzner VPS, ~$15/month | Fly/AWS: 3–5× the cost |
 | sacred.computer | Own components, no public credit | Footer credit |
 | Account creation | Web, launched from the app; OIDC device flow | Password in terminal: no captcha there |
+| Roles | Per space, `chat.pagr.role` state event | One global role: servers expect their own |
+| Backup domains | pagr.chat only | pagr.sh / getpagr.com: no brand to protect yet |
 
-Still open:
-
-1. **Role field.** Store the profile role as a custom profile field
-   (`chat.pagr.role`, needs Synapse's extended profiles) or in room state per
-   space? Per-space roles fit "Webmaster in one server, Janitor in another".
-2. **Backup domains.** Also register `pagr.sh` or `getpagr.com`?
+Nothing open.
 
 ## Desired output
 
