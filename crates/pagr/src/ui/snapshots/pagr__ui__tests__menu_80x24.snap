@@ -1,0 +1,28 @@
+---
+source: crates/pagr/src/ui/mod.rs
+expression: light
+---
+  ✶  FILE   EDIT   VIEW                            @alloc:pagr.chat ●   HELP
+ ═══┌──────────────────────┐══════════════════════════════════════════════════
+  Ar│ NEW SERVER           │                                         [ CALL ]
+    │ NEW CHANNEL       ⌃N │
+    │ NEW DIRECT MESSAGE   │
+    │ JOIN ROOM            │
+    │ INVITE            ⌃G │ at me?
+    │ REQUESTS             │
+    │ LEAVE ROOM           │  Because someone else is creating this world.
+    │ LOG OUT              │   The more you change things, the quicker the
+    │ QUIT              ⌃Q │                  projections converge on you. ▶
+    └──────────────────────┘                                           👀 2
+
+    Arthur
+    ↳ alloc: the projections converge
+    Converge?
+
+                                                             No. Just you. ▶
+
+  Message
+
+
+
+ ↑↓  MOVE   ↵  SELECT   ESC  CLOSE

@@ -316,6 +316,9 @@ impl Plain {
                 println!("  old messages on a new device:\n\n    {key}\n");
             }
             Event::Recovered => println!("* recovery key accepted"),
+            Event::SessionEnded => {
+                println!("! your session ended; run pagr --logout, then log in again")
+            }
             Event::Created(id) => println!("* ready: {id} (see /rooms)"),
             Event::SyncError(e) => println!("! sync: {e}"),
             Event::Error(e) => println!("! {e}"),

@@ -3,17 +3,22 @@
 Chat in the terminal, for groups that want off Slack and Discord. Built on
 Matrix: end-to-end encrypted, federated, and Element on your phone works too.
 
-Status: early. The core works (login, encrypted rooms, spaces, recovery); the
-full-screen interface is next. See [spec.md](spec.md).
+Status: early. Login, encrypted rooms, servers (spaces), invites, replies,
+edits, reactions and recovery work in a full-screen interface. Profiles,
+photos and friend codes are next. See [spec.md](spec.md).
 
 ## Try it
 
 ```sh
-cargo run -p pagr -- --plain --server matrix.org
+cargo run -p pagr            # full screen; --dark for the dark theme
+cargo run -p pagr -- --plain # line mode
 ```
 
-You get a link and a short code. Open the link on any device, sign in, enter
-the code, and pagr logs in. Type `/help` for commands.
+Pick LOG IN, and pagr opens your server's page in the browser with a short
+code. Approve it there and you're in. No password is typed into the terminal.
+
+Arrows move everywhere, ↵ opens, ESC goes back, the mouse works too. ⌃K jumps
+to any room or server, F10 opens the menu, ⌃Q quits.
 
 ## Develop
 

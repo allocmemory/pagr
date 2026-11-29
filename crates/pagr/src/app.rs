@@ -1,0 +1,1551 @@
+//! App state and `update`: keys, mouse and engine events in; state and effects out.
+//!
+//! Nothing here touches the terminal or the network, so every screen can be
+//! driven by tests.
+
+use crate::ui::theme::Theme;
+use crossterm::event::{
+    KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
+use pagr_core::ItemId;
+use pagr_core::matrix_sdk::ruma::{OwnedRoomId, OwnedUserId};
+use pagr_core::model::{Entry, Membership, Message, Recovery, RoomKind, RoomSummary};
+use pagr_core::{Cmd, Event};
+use ratatui::layout::Rect;
+use std::cell::RefCell;
+
+pub const MENUS: [(&str, &[Action]); 4] = [
+    (
+        "FILE",
+        &[
+            Action::NewSpace,
+            Action::NewChannel,
+            Action::NewDm,
+            Action::Join,
+            Action::Invite,
+            Action::Requests,
+            Action::Leave,
+            Action::Logout,
+            Action::Quit,
+        ],
+    ),
+    (
+        "EDIT",
+        &[Action::Reply, Action::Edit, Action::React, Action::Delete],
+    ),
+    (
+        "VIEW",
+        &[
+            Action::Jump,
+            Action::Theme,
+            Action::LoadOlder,
+            Action::Call,
+            Action::RecoveryKey,
+        ],
+    ),
+    ("HELP", &[Action::Keys]),
+];
+
+pub const REACTIONS: [&str; 6] = ["👍", "❤️", "😂", "🎉", "👀", "✅"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    NewSpace,
+    NewChannel,
+    NewDm,
+    Join,
+    Invite,
+    Requests,
+    Leave,
+    Logout,
+    Quit,
+    Reply,
+    Edit,
+    React,
+    Delete,
+    Jump,
+    Theme,
+    LoadOlder,
+    Call,
+    RecoveryKey,
+    Keys,
+}
+
+impl Action {
+    pub fn label(self) -> &'static str {
+        match self {
+            Action::NewSpace => "NEW SERVER",
+            Action::NewChannel => "NEW CHANNEL",
+            Action::NewDm => "NEW DIRECT MESSAGE",
+            Action::Join => "JOIN ROOM",
+            Action::Invite => "INVITE",
+            Action::Requests => "REQUESTS",
+            Action::Leave => "LEAVE ROOM",
+            Action::Logout => "LOG OUT",
+            Action::Quit => "QUIT",
+            Action::Reply => "REPLY",
+            Action::Edit => "EDIT",
+            Action::React => "REACT",
+            Action::Delete => "DELETE",
+            Action::Jump => "JUMP TO…",
+            Action::Theme => "LIGHT / DARK",
+            Action::LoadOlder => "LOAD OLDER",
+            Action::Call => "CALL",
+            Action::RecoveryKey => "RECOVERY KEY",
+            Action::Keys => "KEYS",
+        }
+    }
+
+    pub fn shortcut(self) -> &'static str {
+        match self {
+            Action::NewChannel => "⌃N",
+            Action::Invite => "⌃G",
+            Action::Quit => "⌃Q",
+            Action::Reply => "⌃R",
+            Action::Jump => "⌃K",
+            Action::Theme => "⌃T",
+            _ => "",
+        }
+    }
+}
+
+/// What the runtime should do after an update.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Effect {
+    Core(Cmd),
+    StartLogin {
+        server: String,
+    },
+    CancelLogin,
+    OpenUrl(String),
+    /// Forget the session; `reason` is shown on the welcome screen.
+    Logout {
+        reason: Option<String>,
+    },
+    Quit,
+}
+
+/// Messages into `update`.
+#[derive(Debug)]
+pub enum Msg {
+    Key(KeyEvent),
+    Mouse(MouseEvent),
+    Core(Event),
+    LoginCode { url: String, code: String },
+    LoginFailed(String),
+    LoggedIn,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Input {
+    pub text: String,
+    /// Cursor position in chars.
+    pub cursor: usize,
+}
+
+impl Input {
+    pub fn with(text: &str) -> Self {
+        Self {
+            text: text.to_owned(),
+            cursor: text.chars().count(),
+        }
+    }
+    fn byte(&self, at: usize) -> usize {
+        self.text
+            .char_indices()
+            .nth(at)
+            .map(|(i, _)| i)
+            .unwrap_or(self.text.len())
+    }
+    pub fn insert(&mut self, ch: char) {
+        let i = self.byte(self.cursor);
+        self.text.insert(i, ch);
+        self.cursor += 1;
+    }
+    pub fn backspace(&mut self) {
+        if self.cursor > 0 {
+            self.cursor -= 1;
+            let i = self.byte(self.cursor);
+            self.text.remove(i);
+        }
+    }
+    pub fn delete(&mut self) {
+        if self.cursor < self.text.chars().count() {
+            let i = self.byte(self.cursor);
+            self.text.remove(i);
+        }
+    }
+    pub fn take(&mut self) -> String {
+        self.cursor = 0;
+        std::mem::take(&mut self.text)
+    }
+    pub fn is_empty(&self) -> bool {
+        self.text.trim().is_empty()
+    }
+    /// Edit keys common to every text field. Returns true if the key was used.
+    pub fn key(&mut self, key: &KeyEvent) -> bool {
+        let len = self.text.chars().count();
+        match key.code {
+            KeyCode::Char(c)
+                if !key
+                    .modifiers
+                    .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+            {
+                self.insert(c)
+            }
+            KeyCode::Backspace => self.backspace(),
+            KeyCode::Delete => self.delete(),
+            KeyCode::Left if self.cursor > 0 => self.cursor -= 1,
+            KeyCode::Right if self.cursor < len => self.cursor += 1,
+            KeyCode::Home => self.cursor = 0,
+            KeyCode::End => self.cursor = len,
+            _ => return false,
+        }
+        true
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Focus {
+    Menu,
+    Sidebar,
+    Messages,
+    Composer,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Compose {
+    Normal,
+    Reply { to: ItemId, preview: String },
+    Edit { item: ItemId },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PromptKind {
+    NewSpace,
+    NewChannel,
+    NewDm,
+    Join,
+    Invite,
+    Recover,
+}
+
+impl PromptKind {
+    pub fn title(self) -> &'static str {
+        match self {
+            PromptKind::NewSpace => "NEW SERVER",
+            PromptKind::NewChannel => "NEW CHANNEL",
+            PromptKind::NewDm => "NEW DIRECT MESSAGE",
+            PromptKind::Join => "JOIN ROOM",
+            PromptKind::Invite => "INVITE",
+            PromptKind::Recover => "ENTER RECOVERY KEY",
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            PromptKind::NewSpace | PromptKind::NewChannel => "NAME",
+            PromptKind::NewDm | PromptKind::Invite => "USER  @name:server",
+            PromptKind::Join => "ROOM  #alias:server",
+            PromptKind::Recover => "KEY",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Modal {
+    Switcher {
+        filter: Input,
+        sel: usize,
+    },
+    Requests {
+        sel: usize,
+    },
+    Prompt {
+        kind: PromptKind,
+        input: Input,
+        error: Option<String>,
+    },
+    Actions {
+        sel: usize,
+    },
+    React {
+        sel: usize,
+    },
+    /// Offer to create a recovery key on a fresh account.
+    RecoverySetup,
+    /// Show a new key once.
+    RecoveryKey {
+        key: String,
+    },
+    Help,
+    Notice {
+        title: String,
+        body: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Welcome {
+    /// 0 = LOG IN, 1 = CREATE ACCOUNT, 2 = SERVER
+    pub sel: usize,
+    pub server: Input,
+    pub editing_server: bool,
+    pub waiting: Option<(String, String)>,
+    pub pending: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Phase {
+    Welcome(Welcome),
+    Main,
+}
+
+/// Where a mouse click lands, recorded during render.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hit {
+    Menu(usize),
+    MenuItem(usize, usize),
+    Sidebar(usize),
+    Message(usize),
+    Composer,
+    Row(usize),
+    Welcome(usize),
+    Act(Action),
+    Key(KeyCode),
+}
+
+/// A sidebar line: a section header or a room (index into `rooms`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Side {
+    Header(String),
+    Room(usize),
+}
+
+pub struct App {
+    pub theme: Theme,
+    pub phase: Phase,
+    pub me: Option<OwnedUserId>,
+    pub connected: bool,
+    pub rooms: Vec<RoomSummary>,
+    /// The space whose channels the sidebar shows; None = everything.
+    pub scope: Option<OwnedRoomId>,
+    pub open: Option<OwnedRoomId>,
+    pub entries: Vec<Entry>,
+    pub at_start: bool,
+    pub focus: Focus,
+    pub side_sel: usize,
+    pub msg_sel: Option<usize>,
+    /// Rows scrolled up from the bottom in the message pane.
+    pub scroll: u16,
+    pub composer: Input,
+    pub compose: Compose,
+    pub modal: Option<Modal>,
+    pub menu_sel: usize,
+    pub menu_open: Option<usize>,
+    pub menu_item: usize,
+    pub recovery: Recovery,
+    /// One-line status in the footer.
+    pub status: Option<String>,
+    /// Minutes east of UTC for dates.
+    pub utc_offset_min: i32,
+    pub hits: RefCell<Vec<(Rect, Hit)>>,
+}
+
+impl App {
+    /// Back to the welcome screen, keeping the theme, with an optional message.
+    pub fn logged_out(theme: Theme, reason: Option<String>) -> Self {
+        let mut app = Self::new(theme, false);
+        if let Phase::Welcome(w) = &mut app.phase {
+            w.error = reason;
+        }
+        app
+    }
+
+    pub fn new(theme: Theme, logged_in: bool) -> Self {
+        Self {
+            theme,
+            phase: if logged_in {
+                Phase::Main
+            } else {
+                Phase::Welcome(Welcome {
+                    sel: 0,
+                    server: Input::with("matrix.org"),
+                    editing_server: false,
+                    waiting: None,
+                    pending: false,
+                    error: None,
+                })
+            },
+            me: None,
+            connected: false,
+            rooms: Vec::new(),
+            scope: None,
+            open: None,
+            entries: Vec::new(),
+            at_start: false,
+            focus: Focus::Sidebar,
+            side_sel: 0,
+            msg_sel: None,
+            scroll: 0,
+            composer: Input::default(),
+            compose: Compose::Normal,
+            modal: None,
+            menu_sel: 0,
+            menu_open: None,
+            menu_item: 0,
+            recovery: Recovery::Unknown,
+            status: None,
+            utc_offset_min: 0,
+            hits: RefCell::new(Vec::new()),
+        }
+    }
+
+    // ---- derived views -------------------------------------------------
+
+    pub fn room(&self, id: &OwnedRoomId) -> Option<&RoomSummary> {
+        self.rooms.iter().find(|r| &r.id == id)
+    }
+
+    pub fn open_room(&self) -> Option<&RoomSummary> {
+        self.open.as_ref().and_then(|id| self.room(id))
+    }
+
+    pub fn requests(&self) -> Vec<&RoomSummary> {
+        self.rooms
+            .iter()
+            .filter(|r| r.membership == Membership::Invited)
+            .collect()
+    }
+
+    /// Sidebar lines for the current scope.
+    pub fn sidebar(&self) -> Vec<Side> {
+        let joined = |r: &&RoomSummary| r.membership == Membership::Joined;
+        let mut out = Vec::new();
+        let title = match &self.scope {
+            Some(id) => self
+                .room(id)
+                .map(|r| r.name.to_uppercase())
+                .unwrap_or_default(),
+            None => "CHANNELS".to_owned(),
+        };
+        let channels: Vec<usize> = self
+            .rooms
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| joined(r) && r.kind == RoomKind::Channel)
+            .filter(|(_, r)| match &self.scope {
+                Some(space) => r.parents.contains(space),
+                None => true,
+            })
+            .map(|(i, _)| i)
+            .collect();
+        out.push(Side::Header(title));
+        out.extend(channels.into_iter().map(Side::Room));
+        let dms: Vec<usize> = self
+            .rooms
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| joined(r) && r.kind == RoomKind::Direct)
+            .map(|(i, _)| i)
+            .collect();
+        if !dms.is_empty() {
+            out.push(Side::Header("DIRECT".to_owned()));
+            out.extend(dms.into_iter().map(Side::Room));
+        }
+        out
+    }
+
+    /// Room indices selectable in the sidebar, in order.
+    pub fn sidebar_rooms(&self) -> Vec<usize> {
+        self.sidebar()
+            .into_iter()
+            .filter_map(|s| match s {
+                Side::Room(i) => Some(i),
+                Side::Header(_) => None,
+            })
+            .collect()
+    }
+
+    /// Everything the switcher can jump to, filtered.
+    pub fn switcher_rows(&self, filter: &str) -> Vec<&RoomSummary> {
+        let f = filter.to_lowercase();
+        let mut rows: Vec<&RoomSummary> = self
+            .rooms
+            .iter()
+            .filter(|r| r.membership == Membership::Joined)
+            .filter(|r| f.is_empty() || r.name.to_lowercase().contains(&f))
+            .collect();
+        // Servers first, then by name.
+        rows.sort_by_key(|r| (r.kind != RoomKind::Space, r.name.to_lowercase()));
+        rows
+    }
+
+    pub fn messages(&self) -> Vec<&Message> {
+        self.entries
+            .iter()
+            .filter_map(|e| match e {
+                Entry::Message(m) => Some(m),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn selected_message(&self) -> Option<&Message> {
+        let msgs = self.messages();
+        match self.msg_sel {
+            Some(i) => msgs.get(i).copied(),
+            None => msgs.iter().rev().find(|m| m.event_id.is_some()).copied(),
+        }
+    }
+
+    // ---- update --------------------------------------------------------
+
+    pub fn update(&mut self, msg: Msg) -> Vec<Effect> {
+        match msg {
+            Msg::Key(k) if k.kind == KeyEventKind::Release => vec![],
+            Msg::Key(k) => self.key(k),
+            Msg::Mouse(m) => self.mouse(m),
+            Msg::Core(ev) => self.core(ev),
+            Msg::LoginCode { url, code } => {
+                if let Phase::Welcome(w) = &mut self.phase {
+                    w.waiting = Some((url, code));
+                    w.pending = false;
+                }
+                vec![]
+            }
+            Msg::LoginFailed(e) => {
+                if let Phase::Welcome(w) = &mut self.phase {
+                    w.waiting = None;
+                    w.pending = false;
+                    w.error = Some(e);
+                }
+                vec![]
+            }
+            Msg::LoggedIn => {
+                self.phase = Phase::Main;
+                self.focus = Focus::Sidebar;
+                vec![]
+            }
+        }
+    }
+
+    fn core(&mut self, ev: Event) -> Vec<Effect> {
+        match ev {
+            Event::Ready { user_id } => {
+                self.me = Some(user_id);
+                self.connected = true;
+            }
+            Event::Rooms(rooms) => {
+                let before = self.requests().len();
+                self.rooms = rooms;
+                let after = self.requests().len();
+                if after > before {
+                    self.status = Some(format!("{after} REQUEST(S) WAITING · FILE → REQUESTS"));
+                }
+                let n = self.sidebar_rooms().len();
+                if n > 0 && self.side_sel >= n {
+                    self.side_sel = n - 1;
+                }
+            }
+            Event::Timeline {
+                room,
+                entries,
+                at_start,
+            } => {
+                if self.open.as_ref() == Some(&room) {
+                    self.entries = entries;
+                    self.at_start = at_start;
+                    let n = self.messages().len();
+                    if let Some(sel) = self.msg_sel
+                        && sel >= n
+                    {
+                        self.msg_sel = n.checked_sub(1);
+                    }
+                }
+            }
+            Event::Recovery(state) => {
+                self.recovery = state.clone();
+                if self.modal.is_none() {
+                    match state {
+                        Recovery::NotSetUp => self.modal = Some(Modal::RecoverySetup),
+                        Recovery::Incomplete => {
+                            self.modal = Some(Modal::Prompt {
+                                kind: PromptKind::Recover,
+                                input: Input::default(),
+                                error: None,
+                            })
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Event::RecoveryKey(key) => self.modal = Some(Modal::RecoveryKey { key }),
+            Event::Recovered => {
+                self.modal = None;
+                self.status = Some("RECOVERY KEY ACCEPTED · OLD MESSAGES WILL DECRYPT".to_owned());
+            }
+            Event::Created(id) => return self.open_id(id),
+            Event::SessionEnded => {
+                return vec![Effect::Logout {
+                    reason: Some("Your session ended. Log in again.".to_owned()),
+                }];
+            }
+            Event::SyncError(e) => {
+                self.connected = false;
+                self.status = Some(format!("OFFLINE · {e}"));
+            }
+            Event::Error(e) => {
+                if let Some(Modal::Prompt {
+                    error,
+                    kind: PromptKind::Recover,
+                    ..
+                }) = &mut self.modal
+                {
+                    *error = Some(e);
+                } else {
+                    self.modal = Some(Modal::Notice {
+                        title: "ERROR".to_owned(),
+                        body: e,
+                    });
+                }
+            }
+        }
+        vec![]
+    }
+
+    fn open_id(&mut self, id: OwnedRoomId) -> Vec<Effect> {
+        let is_space = self.room(&id).is_some_and(|r| r.kind == RoomKind::Space);
+        if is_space {
+            self.scope = Some(id);
+            self.side_sel = 0;
+            self.focus = Focus::Sidebar;
+            return vec![];
+        }
+        if self.open.as_ref() == Some(&id) {
+            self.focus = Focus::Composer;
+            return vec![];
+        }
+        self.open = Some(id.clone());
+        self.entries.clear();
+        self.at_start = false;
+        self.msg_sel = None;
+        self.scroll = 0;
+        self.compose = Compose::Normal;
+        self.focus = Focus::Composer;
+        if let Some(pos) = self
+            .sidebar_rooms()
+            .iter()
+            .position(|&i| self.rooms[i].id == id)
+        {
+            self.side_sel = pos;
+        }
+        vec![Effect::Core(Cmd::Open(id)), Effect::Core(Cmd::MarkRead)]
+    }
+
+    fn key(&mut self, k: KeyEvent) -> Vec<Effect> {
+        let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
+        if ctrl && matches!(k.code, KeyCode::Char('c') | KeyCode::Char('q')) {
+            return vec![Effect::Quit];
+        }
+        if matches!(self.phase, Phase::Welcome(_)) {
+            return self.welcome_key(k);
+        }
+        if self.modal.is_some() {
+            return self.modal_key(k);
+        }
+        if self.menu_open.is_some() {
+            return self.menu_key(k);
+        }
+        if ctrl {
+            let act = match k.code {
+                KeyCode::Char('k') => Some(Action::Jump),
+                KeyCode::Char('n') => Some(Action::NewChannel),
+                KeyCode::Char('g') => Some(Action::Invite),
+                KeyCode::Char('r') => Some(Action::Reply),
+                KeyCode::Char('t') => Some(Action::Theme),
+                _ => None,
+            };
+            if let Some(a) = act {
+                return self.act(a);
+            }
+        }
+        if k.code == KeyCode::F(10) {
+            self.focus = Focus::Menu;
+            return vec![];
+        }
+        if k.code == KeyCode::Tab {
+            self.focus = match self.focus {
+                Focus::Menu => Focus::Sidebar,
+                Focus::Sidebar if self.open.is_some() => Focus::Messages,
+                Focus::Sidebar => Focus::Sidebar,
+                Focus::Messages => Focus::Composer,
+                Focus::Composer => Focus::Sidebar,
+            };
+            return vec![];
+        }
+        match self.focus {
+            Focus::Menu => self.menu_bar_key(k),
+            Focus::Sidebar => self.sidebar_key(k),
+            Focus::Messages => self.messages_key(k),
+            Focus::Composer => self.composer_key(k),
+        }
+    }
+
+    fn welcome_key(&mut self, k: KeyEvent) -> Vec<Effect> {
+        let Phase::Welcome(w) = &mut self.phase else {
+            return vec![];
+        };
+        if w.waiting.is_some() || w.pending {
+            if k.code == KeyCode::Esc {
+                w.waiting = None;
+                w.pending = false;
+                return vec![Effect::CancelLogin];
+            }
+            if k.code == KeyCode::Enter
+                && let Some((url, _)) = &w.waiting
+            {
+                return vec![Effect::OpenUrl(url.clone())];
+            }
+            return vec![];
+        }
+        if w.editing_server {
+            match k.code {
+                KeyCode::Enter | KeyCode::Esc => w.editing_server = false,
+                _ => {
+                    w.server.key(&k);
+                }
+            }
+            return vec![];
+        }
+        match k.code {
+            KeyCode::Up => w.sel = w.sel.saturating_sub(1),
+            KeyCode::Down => w.sel = (w.sel + 1).min(2),
+            KeyCode::Esc => return vec![Effect::Quit],
+            KeyCode::Enter => return self.welcome_select(),
+            _ => {}
+        }
+        vec![]
+    }
+
+    fn welcome_select(&mut self) -> Vec<Effect> {
+        let Phase::Welcome(w) = &mut self.phase else {
+            return vec![];
+        };
+        match w.sel {
+            2 => {
+                w.editing_server = true;
+                vec![]
+            }
+            _ => {
+                w.error = None;
+                w.pending = true;
+                vec![Effect::StartLogin {
+                    server: w.server.text.trim().to_owned(),
+                }]
+            }
+        }
+    }
+
+    fn menu_bar_key(&mut self, k: KeyEvent) -> Vec<Effect> {
+        match k.code {
+            KeyCode::Left => {
+                self.menu_sel = self.menu_sel.checked_sub(1).unwrap_or(MENUS.len() - 1)
+            }
+            KeyCode::Right => self.menu_sel = (self.menu_sel + 1) % MENUS.len(),
+            KeyCode::Enter | KeyCode::Down => {
+                self.menu_open = Some(self.menu_sel);
+                self.menu_item = 0;
+            }
+            KeyCode::Esc => self.focus = Focus::Sidebar,
+            _ => {}
+        }
+        vec![]
+    }
+
+    fn menu_key(&mut self, k: KeyEvent) -> Vec<Effect> {
+        let Some(m) = self.menu_open else {
+            return vec![];
+        };
+        let items = MENUS[m].1;
+        match k.code {
+            KeyCode::Up => {
+                self.menu_item = self.menu_item.checked_sub(1).unwrap_or(items.len() - 1)
+            }
+            KeyCode::Down => self.menu_item = (self.menu_item + 1) % items.len(),
+            KeyCode::Left => {
+                self.menu_sel = m.checked_sub(1).unwrap_or(MENUS.len() - 1);
+                self.menu_open = Some(self.menu_sel);
+                self.menu_item = 0;
+            }
+            KeyCode::Right => {
+                self.menu_sel = (m + 1) % MENUS.len();
+                self.menu_open = Some(self.menu_sel);
+                self.menu_item = 0;
+            }
+            KeyCode::Esc => self.menu_open = None,
+            KeyCode::Enter => {
+                let a = items[self.menu_item];
+                self.menu_open = None;
+                self.focus = Focus::Sidebar;
+                return self.act(a);
+            }
+            _ => {}
+        }
+        vec![]
+    }
+
+    fn sidebar_key(&mut self, k: KeyEvent) -> Vec<Effect> {
+        let rooms = self.sidebar_rooms();
+        match k.code {
+            KeyCode::Up if self.side_sel == 0 => self.focus = Focus::Menu,
+            KeyCode::Up => self.side_sel -= 1,
+            KeyCode::Down if self.side_sel + 1 < rooms.len() => self.side_sel += 1,
+            KeyCode::Right if self.open.is_some() => self.focus = Focus::Messages,
+            KeyCode::Enter => {
+                if let Some(&i) = rooms.get(self.side_sel) {
+                    return self.open_id(self.rooms[i].id.clone());
+                }
+            }
+            KeyCode::Esc if self.scope.is_some() => {
+                self.scope = None;
+                self.side_sel = 0;
+            }
+            KeyCode::Esc => self.focus = Focus::Menu,
+            _ => {}
+        }
+        vec![]
+    }
+
+    fn messages_key(&mut self, k: KeyEvent) -> Vec<Effect> {
+        let n = self.messages().len();
+        if n == 0 {
+            if matches!(k.code, KeyCode::Left | KeyCode::Esc) {
+                self.focus = Focus::Sidebar;
+            } else if matches!(k.code, KeyCode::Down) {
+                self.focus = Focus::Composer;
+            }
+            return vec![];
+        }
+        let sel = self.msg_sel.unwrap_or(n - 1);
+        match k.code {
+            KeyCode::Up if sel == 0 => {
+                self.msg_sel = Some(0);
+                if !self.at_start {
+                    return vec![Effect::Core(Cmd::LoadOlder)];
+                }
+            }
+            KeyCode::Up => self.msg_sel = Some(sel - 1),
+            KeyCode::Down if sel + 1 >= n => {
+                self.msg_sel = None;
+                self.focus = Focus::Composer;
+            }
+            KeyCode::Down => self.msg_sel = Some(sel + 1),
+            KeyCode::Left => self.focus = Focus::Sidebar,
+            KeyCode::Enter => {
+                self.msg_sel = Some(sel);
+                self.modal = Some(Modal::Actions { sel: 0 });
+            }
+            KeyCode::Esc => {
+                self.msg_sel = None;
+                self.focus = Focus::Composer;
+            }
+            _ => {}
+        }
+        vec![]
+    }
+
+    fn composer_key(&mut self, k: KeyEvent) -> Vec<Effect> {
+        if self.open.is_none() {
+            self.focus = Focus::Sidebar;
+            return vec![];
+        }
+        match k.code {
+            KeyCode::Enter if k.modifiers.contains(KeyModifiers::SHIFT) => {
+                self.composer.insert('\n')
+            }
+            KeyCode::Enter => {
+                if self.composer.is_empty() {
+                    return vec![];
+                }
+                let body = self.composer.take();
+                let cmd = match std::mem::replace(&mut self.compose, Compose::Normal) {
+                    Compose::Normal => Cmd::Send { body },
+                    Compose::Reply { to, .. } => Cmd::Reply { to, body },
+                    Compose::Edit { item } => Cmd::Edit { item, body },
+                };
+                self.scroll = 0;
+                return vec![Effect::Core(cmd)];
+            }
+            KeyCode::Esc if self.compose != Compose::Normal => {
+                self.compose = Compose::Normal;
+                self.composer.take();
+            }
+            KeyCode::Esc => self.focus = Focus::Sidebar,
+            KeyCode::Up if self.composer.text.is_empty() || !self.composer.text.contains('\n') => {
+                self.focus = Focus::Messages;
+                let n = self.messages().len();
+                self.msg_sel = n.checked_sub(1);
+            }
+            KeyCode::Left if self.composer.cursor == 0 => self.focus = Focus::Sidebar,
+            KeyCode::PageUp => self.scroll = self.scroll.saturating_add(10),
+            KeyCode::PageDown => self.scroll = self.scroll.saturating_sub(10),
+            _ => {
+                self.composer.key(&k);
+            }
+        }
+        vec![]
+    }
+
+    fn modal_key(&mut self, k: KeyEvent) -> Vec<Effect> {
+        let Some(modal) = self.modal.take() else {
+            return vec![];
+        };
+        let mut keep = true;
+        let mut effects = vec![];
+        let modal = match modal {
+            Modal::Switcher {
+                mut filter,
+                mut sel,
+            } => {
+                let rows: Vec<OwnedRoomId> = self
+                    .switcher_rows(&filter.text)
+                    .iter()
+                    .map(|r| r.id.clone())
+                    .collect();
+                let page = self.page_size();
+                match k.code {
+                    KeyCode::Esc => keep = false,
+                    KeyCode::Up => sel = sel.saturating_sub(1),
+                    KeyCode::Down if sel + 1 < rows.len() => sel += 1,
+                    KeyCode::Left => sel = sel.saturating_sub(page),
+                    KeyCode::Right => sel = (sel + page).min(rows.len().saturating_sub(1)),
+                    KeyCode::Enter => {
+                        keep = false;
+                        if let Some(id) = rows.get(sel) {
+                            effects = self.open_id(id.clone());
+                        }
+                    }
+                    _ => {
+                        if filter.key(&k) {
+                            sel = 0;
+                        }
+                    }
+                }
+                Modal::Switcher { filter, sel }
+            }
+            Modal::Requests { mut sel } => {
+                let reqs: Vec<OwnedRoomId> = self.requests().iter().map(|r| r.id.clone()).collect();
+                match k.code {
+                    KeyCode::Esc => keep = false,
+                    KeyCode::Up => sel = sel.saturating_sub(1),
+                    KeyCode::Down if sel + 1 < reqs.len() => sel += 1,
+                    KeyCode::Enter | KeyCode::Char('a') => {
+                        if let Some(id) = reqs.get(sel) {
+                            effects.push(Effect::Core(Cmd::Accept { room: id.clone() }));
+                            keep = reqs.len() > 1;
+                        }
+                    }
+                    KeyCode::Char('d') | KeyCode::Delete | KeyCode::Backspace => {
+                        if let Some(id) = reqs.get(sel) {
+                            effects.push(Effect::Core(Cmd::Decline { room: id.clone() }));
+                            keep = reqs.len() > 1;
+                        }
+                    }
+                    _ => {}
+                }
+                Modal::Requests { sel }
+            }
+            Modal::Prompt {
+                kind,
+                mut input,
+                error,
+            } => {
+                match k.code {
+                    KeyCode::Esc => keep = false,
+                    KeyCode::Enter if !input.is_empty() => {
+                        keep = kind == PromptKind::Recover;
+                        match self.submit_prompt(kind, input.text.trim().to_owned()) {
+                            Ok(e) => effects = e,
+                            Err(msg) => {
+                                return {
+                                    self.modal = Some(Modal::Prompt {
+                                        kind,
+                                        input,
+                                        error: Some(msg),
+                                    });
+                                    vec![]
+                                };
+                            }
+                        }
+                    }
+                    _ => {
+                        input.key(&k);
+                    }
+                }
+                Modal::Prompt { kind, input, error }
+            }
+            Modal::Actions { mut sel } => {
+                let acts = [Action::Reply, Action::Edit, Action::React, Action::Delete];
+                match k.code {
+                    KeyCode::Esc => keep = false,
+                    KeyCode::Up => sel = sel.saturating_sub(1),
+                    KeyCode::Down => sel = (sel + 1).min(acts.len() - 1),
+                    KeyCode::Enter => {
+                        keep = false;
+                        effects = self.act(acts[sel]);
+                        if self.modal.is_some() {
+                            return effects;
+                        }
+                    }
+                    _ => {}
+                }
+                Modal::Actions { sel }
+            }
+            Modal::React { mut sel } => {
+                match k.code {
+                    KeyCode::Esc => keep = false,
+                    KeyCode::Left => sel = sel.saturating_sub(1),
+                    KeyCode::Right => sel = (sel + 1).min(REACTIONS.len() - 1),
+                    KeyCode::Enter => {
+                        keep = false;
+                        if let Some(m) = self.selected_message() {
+                            effects.push(Effect::Core(Cmd::React {
+                                item: m.id.clone(),
+                                key: REACTIONS[sel].to_owned(),
+                            }));
+                        }
+                    }
+                    _ => {}
+                }
+                Modal::React { sel }
+            }
+            Modal::RecoverySetup => {
+                match k.code {
+                    KeyCode::Enter => {
+                        keep = false;
+                        effects.push(Effect::Core(Cmd::EnableRecovery));
+                        self.status = Some("CREATING YOUR RECOVERY KEY…".to_owned());
+                    }
+                    KeyCode::Esc => {
+                        keep = false;
+                        self.status = Some("NO RECOVERY KEY YET · VIEW → RECOVERY KEY".to_owned());
+                    }
+                    _ => {}
+                }
+                Modal::RecoverySetup
+            }
+            Modal::RecoveryKey { key } => {
+                // Only an explicit ↵ closes it: the key is shown once.
+                if k.code == KeyCode::Enter {
+                    keep = false;
+                    self.status = Some("RECOVERY KEY SAVED".to_owned());
+                }
+                Modal::RecoveryKey { key }
+            }
+            m @ (Modal::Help | Modal::Notice { .. }) => {
+                if matches!(k.code, KeyCode::Esc | KeyCode::Enter) {
+                    keep = false;
+                }
+                m
+            }
+        };
+        if keep && self.modal.is_none() {
+            self.modal = Some(modal);
+        }
+        effects
+    }
+
+    fn submit_prompt(&mut self, kind: PromptKind, text: String) -> Result<Vec<Effect>, String> {
+        let user =
+            |s: &str| OwnedUserId::try_from(s).map_err(|_| "expected @name:server".to_owned());
+        Ok(match kind {
+            PromptKind::NewSpace => vec![Effect::Core(Cmd::CreateSpace { name: text })],
+            PromptKind::NewChannel => {
+                vec![Effect::Core(Cmd::CreateChannel {
+                    name: text,
+                    space: self.scope.clone(),
+                })]
+            }
+            PromptKind::NewDm => vec![Effect::Core(Cmd::StartDm { user: user(&text)? })],
+            PromptKind::Join => vec![Effect::Core(Cmd::Join { target: text })],
+            PromptKind::Invite => {
+                let room = self.open.clone().ok_or("open a room first")?;
+                vec![Effect::Core(Cmd::Invite {
+                    room,
+                    user: user(&text)?,
+                })]
+            }
+            PromptKind::Recover => vec![Effect::Core(Cmd::Recover { key: text })],
+        })
+    }
+
+    pub fn page_size(&self) -> usize {
+        8
+    }
+
+    fn prompt(&mut self, kind: PromptKind) {
+        self.modal = Some(Modal::Prompt {
+            kind,
+            input: Input::default(),
+            error: None,
+        });
+    }
+
+    pub fn act(&mut self, a: Action) -> Vec<Effect> {
+        match a {
+            Action::NewSpace => self.prompt(PromptKind::NewSpace),
+            Action::NewChannel => self.prompt(PromptKind::NewChannel),
+            Action::NewDm => self.prompt(PromptKind::NewDm),
+            Action::Join => self.prompt(PromptKind::Join),
+            Action::Invite if self.open.is_some() => self.prompt(PromptKind::Invite),
+            Action::Invite => self.status = Some("OPEN A ROOM TO INVITE PEOPLE TO IT".to_owned()),
+            Action::Requests => self.modal = Some(Modal::Requests { sel: 0 }),
+            Action::Leave => {
+                if let Some(room) = self.open.take() {
+                    self.entries.clear();
+                    self.focus = Focus::Sidebar;
+                    return vec![Effect::Core(Cmd::Leave { room })];
+                }
+            }
+            Action::Logout => return vec![Effect::Logout { reason: None }],
+            Action::Quit => return vec![Effect::Quit],
+            Action::Reply => {
+                if let Some(m) = self.selected_message()
+                    && m.event_id.is_some()
+                {
+                    self.compose = Compose::Reply {
+                        to: m.id.clone(),
+                        preview: format!("{}: {}", m.sender_name, m.body.preview()),
+                    };
+                    self.focus = Focus::Composer;
+                }
+            }
+            Action::Edit => {
+                if let Some(m) = self.selected_message()
+                    && m.own
+                    && m.editable
+                {
+                    let id = m.id.clone();
+                    let text = m.body.preview();
+                    self.compose = Compose::Edit { item: id };
+                    self.composer = Input::with(&text);
+                    self.focus = Focus::Composer;
+                } else {
+                    self.status = Some("YOU CAN ONLY EDIT YOUR OWN MESSAGES".to_owned());
+                }
+            }
+            Action::React => {
+                if self.selected_message().is_some() {
+                    self.modal = Some(Modal::React { sel: 0 });
+                }
+            }
+            Action::Delete => {
+                if let Some(m) = self.selected_message()
+                    && m.own
+                {
+                    return vec![Effect::Core(Cmd::Delete { item: m.id.clone() })];
+                }
+                self.status = Some("YOU CAN ONLY DELETE YOUR OWN MESSAGES".to_owned());
+            }
+            Action::Jump => {
+                self.modal = Some(Modal::Switcher {
+                    filter: Input::default(),
+                    sel: 0,
+                })
+            }
+            Action::Theme => self.theme = self.theme.toggled(),
+            Action::LoadOlder => return vec![Effect::Core(Cmd::LoadOlder)],
+            Action::Call => {
+                if let Some(id) = &self.open {
+                    return vec![Effect::OpenUrl(format!(
+                        "https://app.element.io/#/room/{id}"
+                    ))];
+                }
+            }
+            Action::RecoveryKey => match self.recovery {
+                Recovery::Incomplete => self.prompt(PromptKind::Recover),
+                Recovery::Enabled => {
+                    self.modal = Some(Modal::Notice {
+                        title: "RECOVERY KEY".to_owned(),
+                        body: "Recovery is set up on this device.".to_owned(),
+                    })
+                }
+                _ => self.modal = Some(Modal::RecoverySetup),
+            },
+            Action::Keys => self.modal = Some(Modal::Help),
+        }
+        vec![]
+    }
+
+    // ---- mouse ---------------------------------------------------------
+
+    fn hit_at(&self, x: u16, y: u16) -> Option<Hit> {
+        self.hits
+            .borrow()
+            .iter()
+            .rev()
+            .find(|(r, _)| x >= r.x && x < r.right() && y >= r.y && y < r.bottom())
+            .map(|(_, h)| *h)
+    }
+
+    fn mouse(&mut self, m: MouseEvent) -> Vec<Effect> {
+        match m.kind {
+            MouseEventKind::ScrollUp => {
+                self.scroll = self.scroll.saturating_add(3);
+                return vec![];
+            }
+            MouseEventKind::ScrollDown => {
+                self.scroll = self.scroll.saturating_sub(3);
+                return vec![];
+            }
+            MouseEventKind::Down(MouseButton::Left) => {}
+            _ => return vec![],
+        }
+        let Some(hit) = self.hit_at(m.column, m.row) else {
+            self.menu_open = None;
+            return vec![];
+        };
+        let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+        match hit {
+            Hit::Menu(i) => {
+                self.menu_open = if self.menu_open == Some(i) {
+                    None
+                } else {
+                    Some(i)
+                };
+                self.menu_sel = i;
+                self.menu_item = 0;
+                vec![]
+            }
+            Hit::MenuItem(m, i) => {
+                self.menu_open = None;
+                self.act(MENUS[m].1[i])
+            }
+            Hit::Sidebar(pos) => {
+                self.menu_open = None;
+                self.side_sel = pos;
+                self.focus = Focus::Sidebar;
+                self.key(key(KeyCode::Enter))
+            }
+            Hit::Message(i) => {
+                self.focus = Focus::Messages;
+                if self.msg_sel == Some(i) {
+                    self.modal = Some(Modal::Actions { sel: 0 });
+                }
+                self.msg_sel = Some(i);
+                vec![]
+            }
+            Hit::Composer => {
+                self.focus = Focus::Composer;
+                vec![]
+            }
+            Hit::Row(i) => {
+                match &mut self.modal {
+                    Some(Modal::Switcher { sel, .. })
+                    | Some(Modal::Requests { sel })
+                    | Some(Modal::Actions { sel })
+                    | Some(Modal::React { sel }) => *sel = i,
+                    _ => {}
+                }
+                if let Phase::Welcome(w) = &mut self.phase {
+                    w.sel = i;
+                }
+                self.key(key(KeyCode::Enter))
+            }
+            Hit::Welcome(i) => {
+                if let Phase::Welcome(w) = &mut self.phase {
+                    w.sel = i;
+                }
+                self.key(key(KeyCode::Enter))
+            }
+            Hit::Act(a) => {
+                self.menu_open = None;
+                self.act(a)
+            }
+            Hit::Key(code) => self.key(key(code)),
+        }
+    }
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+    use pagr_core::matrix_sdk::ruma::{owned_event_id, owned_room_id, owned_user_id};
+    use pagr_core::model::{Body, Reaction, ReplyPreview, SendState};
+
+    pub fn room(id: &str, name: &str, kind: RoomKind, parents: &[&str]) -> RoomSummary {
+        RoomSummary {
+            id: OwnedRoomId::try_from(id).unwrap(),
+            name: name.to_owned(),
+            kind,
+            membership: Membership::Joined,
+            parents: parents
+                .iter()
+                .map(|p| OwnedRoomId::try_from(*p).unwrap())
+                .collect(),
+            unread: 0,
+            mentions: 0,
+            encrypted: kind != RoomKind::Space,
+            inviter: None,
+        }
+    }
+
+    pub fn msg(n: u64, sender: &str, name: &str, body: &str, own: bool) -> Entry {
+        Entry::Message(Message {
+            id: ItemId::EventId(
+                pagr_core::matrix_sdk::ruma::OwnedEventId::try_from(format!("$e{n}:pagr.test"))
+                    .unwrap(),
+            ),
+            event_id: Some(
+                pagr_core::matrix_sdk::ruma::OwnedEventId::try_from(format!("$e{n}:pagr.test"))
+                    .unwrap(),
+            ),
+            sender: OwnedUserId::try_from(sender).unwrap(),
+            sender_name: name.to_owned(),
+            ts: 1_764_400_000_000 + n * 60_000,
+            body: Body::Text(body.to_owned()),
+            own,
+            edited: false,
+            editable: own,
+            reply_to: None,
+            reactions: vec![],
+            send_state: SendState::Sent,
+        })
+    }
+
+    /// A logged-in app with a server, channels, a DM and an open conversation.
+    pub fn fixture() -> App {
+        let mut app = App::new(Theme::light(), true);
+        app.me = Some(owned_user_id!("@alloc:pagr.chat"));
+        app.connected = true;
+        app.recovery = Recovery::Enabled;
+        let mut general = room(
+            "!general:pagr.chat",
+            "general",
+            RoomKind::Channel,
+            &["!friends:pagr.chat"],
+        );
+        general.unread = 2;
+        let mut invite = room("!secret:pagr.chat", "secret plans", RoomKind::Channel, &[]);
+        invite.membership = Membership::Invited;
+        invite.inviter = Some("Ariadne".to_owned());
+        app.rooms = vec![
+            room("!friends:pagr.chat", "friends", RoomKind::Space, &[]),
+            room("!work:pagr.chat", "work", RoomKind::Space, &[]),
+            general,
+            room(
+                "!games:pagr.chat",
+                "games",
+                RoomKind::Channel,
+                &["!friends:pagr.chat"],
+            ),
+            room(
+                "!standup:pagr.chat",
+                "standup",
+                RoomKind::Channel,
+                &["!work:pagr.chat"],
+            ),
+            room("!arthur:pagr.chat", "Arthur", RoomKind::Direct, &[]),
+            invite,
+        ];
+        app.rooms.sort_by_key(|r| r.name.to_lowercase());
+        app.open = Some(owned_room_id!("!arthur:pagr.chat"));
+        let mut reply = msg(4, "@arthur:pagr.chat", "Arthur", "Converge?", false);
+        if let Entry::Message(m) = &mut reply {
+            m.reply_to = Some(ReplyPreview {
+                sender: "alloc".into(),
+                body: "the projections converge".into(),
+            });
+        }
+        let mut reacted = msg(
+            3,
+            "@alloc:pagr.chat",
+            "alloc",
+            "Because someone else is creating this world. The more you change things, the quicker the projections converge on you.",
+            true,
+        );
+        if let Entry::Message(m) = &mut reacted {
+            m.reactions = vec![Reaction {
+                key: "👀".into(),
+                count: 2,
+                mine: false,
+            }];
+        }
+        app.entries = vec![
+            Entry::Day(1_764_400_000_000),
+            msg(
+                1,
+                "@arthur:pagr.chat",
+                "Arthur",
+                "Why are they all looking at me?",
+                false,
+            ),
+            reacted,
+            reply,
+            msg(5, "@alloc:pagr.chat", "alloc", "No. Just you.", true),
+        ];
+        app.at_start = true;
+        app.focus = Focus::Composer;
+        let _ = owned_event_id!("$x:pagr.test");
+        app
+    }
+
+    pub fn key(code: KeyCode) -> Msg {
+        Msg::Key(KeyEvent::new(code, KeyModifiers::NONE))
+    }
+
+    pub fn ctrl(c: char) -> Msg {
+        Msg::Key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL))
+    }
+
+    #[test]
+    fn jump_opens_switcher_and_enter_opens_a_room() {
+        let mut app = fixture();
+        app.update(ctrl('k'));
+        assert!(matches!(app.modal, Some(Modal::Switcher { .. })));
+        // Servers come first: friends, work, then rooms by name.
+        for c in "gen".chars() {
+            app.update(key(KeyCode::Char(c)));
+        }
+        let fx = app.update(key(KeyCode::Enter));
+        assert_eq!(app.modal, None);
+        assert_eq!(
+            app.open.as_ref().map(|r| r.as_str()),
+            Some("!general:pagr.chat")
+        );
+        assert!(fx.iter().any(|e| matches!(e, Effect::Core(Cmd::Open(_)))));
+        assert_eq!(app.focus, Focus::Composer);
+    }
+
+    #[test]
+    fn jumping_to_a_server_scopes_the_sidebar() {
+        let mut app = fixture();
+        app.update(ctrl('k'));
+        app.update(key(KeyCode::Enter)); // first row: friends
+        assert_eq!(
+            app.scope.as_ref().map(|r| r.as_str()),
+            Some("!friends:pagr.chat")
+        );
+        let names: Vec<_> = app
+            .sidebar_rooms()
+            .iter()
+            .map(|&i| app.rooms[i].name.clone())
+            .collect();
+        assert_eq!(names, vec!["games", "general", "Arthur"]);
+        app.focus = Focus::Sidebar;
+        app.update(key(KeyCode::Esc));
+        assert_eq!(app.scope, None);
+    }
+
+    #[test]
+    fn composer_sends_replies_and_edits() {
+        let mut app = fixture();
+        for c in "hi".chars() {
+            app.update(key(KeyCode::Char(c)));
+        }
+        let fx = app.update(key(KeyCode::Enter));
+        assert!(matches!(&fx[..], [Effect::Core(Cmd::Send { body })] if body == "hi"));
+
+        // ↑ into messages, ↵ for actions, ↵ on REPLY.
+        app.update(key(KeyCode::Up));
+        assert_eq!(app.focus, Focus::Messages);
+        app.update(key(KeyCode::Up)); // Arthur's "Converge?"
+        app.update(key(KeyCode::Enter));
+        assert!(matches!(app.modal, Some(Modal::Actions { .. })));
+        app.update(key(KeyCode::Enter));
+        assert!(matches!(app.compose, Compose::Reply { .. }));
+        assert_eq!(app.focus, Focus::Composer);
+        app.update(key(KeyCode::Char('y')));
+        let fx = app.update(key(KeyCode::Enter));
+        assert!(matches!(&fx[..], [Effect::Core(Cmd::Reply { .. })]));
+        assert_eq!(app.compose, Compose::Normal);
+    }
+
+    #[test]
+    fn menus_reach_every_action_with_arrows() {
+        let mut app = fixture();
+        app.update(key(KeyCode::F(10)));
+        assert_eq!(app.focus, Focus::Menu);
+        app.update(key(KeyCode::Enter)); // FILE
+        assert_eq!(app.menu_open, Some(0));
+        app.update(key(KeyCode::Down)); // NEW CHANNEL
+        app.update(key(KeyCode::Enter));
+        assert!(matches!(
+            app.modal,
+            Some(Modal::Prompt {
+                kind: PromptKind::NewChannel,
+                ..
+            })
+        ));
+        for c in "lobby".chars() {
+            app.update(key(KeyCode::Char(c)));
+        }
+        let fx = app.update(key(KeyCode::Enter));
+        assert!(
+            matches!(&fx[..], [Effect::Core(Cmd::CreateChannel { name, .. })] if name == "lobby")
+        );
+    }
+
+    #[test]
+    fn requests_accept_with_enter() {
+        let mut app = fixture();
+        app.act(Action::Requests);
+        let fx = app.update(key(KeyCode::Enter));
+        assert!(
+            matches!(&fx[..], [Effect::Core(Cmd::Accept { room })] if room.as_str() == "!secret:pagr.chat")
+        );
+    }
+
+    #[test]
+    fn recovery_key_only_closes_on_enter() {
+        let mut app = fixture();
+        app.update(Msg::Core(Event::RecoveryKey("EsTc abcd".into())));
+        app.update(key(KeyCode::Esc));
+        assert!(matches!(app.modal, Some(Modal::RecoveryKey { .. })));
+        app.update(key(KeyCode::Enter));
+        assert_eq!(app.modal, None);
+    }
+
+    #[test]
+    fn welcome_starts_device_login() {
+        let mut app = App::new(Theme::light(), false);
+        let fx = app.update(key(KeyCode::Enter));
+        assert_eq!(
+            fx,
+            vec![Effect::StartLogin {
+                server: "matrix.org".into()
+            }]
+        );
+        app.update(Msg::LoginCode {
+            url: "https://x/link".into(),
+            code: "4F7K".into(),
+        });
+        let fx = app.update(key(KeyCode::Esc));
+        assert_eq!(fx, vec![Effect::CancelLogin]);
+    }
+
+    #[test]
+    fn a_dead_session_returns_to_welcome() {
+        let mut app = fixture();
+        let fx = app.update(Msg::Core(Event::SessionEnded));
+        assert!(matches!(&fx[..], [Effect::Logout { reason: Some(_) }]));
+        let app = App::logged_out(app.theme, Some("Your session ended. Log in again.".into()));
+        assert!(matches!(&app.phase, Phase::Welcome(w) if w.error.is_some()));
+    }
+
+    #[test]
+    fn bad_user_id_keeps_the_prompt_open_with_an_error() {
+        let mut app = fixture();
+        app.act(Action::NewDm);
+        for c in "bob".chars() {
+            app.update(key(KeyCode::Char(c)));
+        }
+        let fx = app.update(key(KeyCode::Enter));
+        assert!(fx.is_empty());
+        assert!(matches!(
+            &app.modal,
+            Some(Modal::Prompt { error: Some(_), .. })
+        ));
+    }
+}

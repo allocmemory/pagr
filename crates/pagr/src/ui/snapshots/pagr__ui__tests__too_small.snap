@@ -1,0 +1,13 @@
+---
+source: crates/pagr/src/ui/mod.rs
+expression: "draw(&app, 50, 16)"
+---
+
+
+
+
+
+
+            MAKE THE WINDOW
+            BIGGER
+            60×20 or more

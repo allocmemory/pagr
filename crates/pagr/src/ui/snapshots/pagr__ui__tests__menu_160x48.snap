@@ -1,0 +1,52 @@
+---
+source: crates/pagr/src/ui/mod.rs
+expression: light
+---
+  ✶  FILE   EDIT   VIEW                                                                                                            @alloc:pagr.chat ●   HELP
+ ═══┌──────────────────────┐══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+  CH│ NEW SERVER           │  Arthur  ░ ENCRYPTED                                                                                                    [ CALL ]
+    │ NEW CHANNEL       ⌃N │
+    │ NEW DIRECT MESSAGE   │
+    │ JOIN ROOM            │
+    │ INVITE            ⌃G │
+    │ REQUESTS             │
+    │ LEAVE ROOM           │
+    │ LOG OUT              │
+    │ QUIT              ⌃Q │
+    └──────────────────────┘
+
+  DIRECT                    ║
+      Arthur                ║
+      direct                ║
+                            ║
+                            ║
+                            ║
+                            ║
+                            ║
+                            ║
+                            ║
+                            ║
+                            ║
+                            ║   Start of the conversation.
+                            ║
+                            ║                                                        ── 29 NOV 2025 ──
+                            ║
+                            ║
+                            ║   Arthur
+                            ║   Why are they all looking at me?
+                            ║
+                            ║                                                                    Because someone else is creating this world. The more you
+                            ║                                                                  change things, the quicker the projections converge on you. ▶
+                            ║                                                                                                                          👀 2
+                            ║
+                            ║   Arthur
+                            ║   ↳ alloc: the projections converge
+                            ║   Converge?
+                            ║
+                            ║                                                                                                                No. Just you. ▶
+                            ║
+                            ║ Message
+                            ║
+
+
+ ↑↓  MOVE   ↵  SELECT   ESC  CLOSE

@@ -1,0 +1,25 @@
+---
+source: crates/pagr/src/ui/mod.rs
+expression: light
+---
+  ✶  FILE   EDIT   VIEW                            @alloc:pagr.chat ●   HELP
+ ═════════════════════════════════════════════════════════════════════════════
+  Arthur  ░ ENCRYPTED                                                [ CALL ]
+
+      ┌─ JUMP [Page 1 of 1] ─────────────────────────────────────────────┐
+      │ FIND  █                                                          │
+      │                                                                  │
+      │ NAME                                  KIND            UNREAD     │
+      │ friends                               SERVER                     │
+      │ work                                  SERVER                     │
+      │ Arthur                                DIRECT                     │
+      │ # games                               CHANNEL                    │
+      │ # general                             CHANNEL         2 NEW      │
+      │ # standup                             CHANNEL                    │
+      │                                                                  │
+      │                                                                  │
+      │                                                                  │
+      │                                                                  │
+      └──────────────────────────────────────────────────────────────────┘
+  Me   ESC  EXIT                                       ←  PREV   →  NEXT
+  █
