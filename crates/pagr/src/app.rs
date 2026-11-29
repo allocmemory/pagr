@@ -24,6 +24,7 @@ pub const MENUS: [(&str, &[Action]); 4] = [
             Action::Join,
             Action::Invite,
             Action::Requests,
+            Action::Profile,
             Action::Leave,
             Action::Logout,
             Action::Quit,
@@ -37,6 +38,7 @@ pub const MENUS: [(&str, &[Action]); 4] = [
         "VIEW",
         &[
             Action::Jump,
+            Action::Members,
             Action::Theme,
             Action::LoadOlder,
             Action::Call,
@@ -69,6 +71,8 @@ pub enum Action {
     Call,
     RecoveryKey,
     Keys,
+    Members,
+    Profile,
 }
 
 impl Action {
@@ -93,6 +97,8 @@ impl Action {
             Action::Call => "CALL",
             Action::RecoveryKey => "RECOVERY KEY",
             Action::Keys => "KEYS",
+            Action::Members => "MEMBERS",
+            Action::Profile => "YOUR PROFILE",
         }
     }
 
@@ -104,6 +110,7 @@ impl Action {
             Action::Reply => "⌃R",
             Action::Jump => "⌃K",
             Action::Theme => "⌃T",
+            Action::Members => "⌃P",
             _ => "",
         }
     }
@@ -228,6 +235,9 @@ pub enum PromptKind {
     Join,
     Invite,
     Recover,
+    SetName,
+    SetPhoto,
+    SetRole,
 }
 
 impl PromptKind {
@@ -239,6 +249,9 @@ impl PromptKind {
             PromptKind::Join => "JOIN ROOM",
             PromptKind::Invite => "INVITE",
             PromptKind::Recover => "ENTER RECOVERY KEY",
+            PromptKind::SetName => "YOUR NAME",
+            PromptKind::SetPhoto => "YOUR PHOTO",
+            PromptKind::SetRole => "ROLE",
         }
     }
     pub fn label(self) -> &'static str {
@@ -247,6 +260,9 @@ impl PromptKind {
             PromptKind::NewDm | PromptKind::Invite => "USER  @name:server",
             PromptKind::Join => "ROOM  #alias:server",
             PromptKind::Recover => "KEY",
+            PromptKind::SetName => "NAME",
+            PromptKind::SetPhoto => "FILE  ~/Pictures/me.jpg",
+            PromptKind::SetRole => "ROLE  e.g. Webmaster",
         }
     }
 }
@@ -269,6 +285,17 @@ pub enum Modal {
         sel: usize,
     },
     React {
+        sel: usize,
+    },
+    /// People in the open room, with photos and roles.
+    Members {
+        sel: usize,
+    },
+    /// What to do with the selected member.
+    MemberActions {
+        sel: usize,
+    },
+    Profile {
         sel: usize,
     },
     /// Offer to create a recovery key on a fresh account.
@@ -350,6 +377,13 @@ pub struct App {
     /// Minutes east of UTC for dates.
     pub utc_offset_min: i32,
     pub hits: RefCell<Vec<(Rect, Hit)>>,
+    pub avatars: RefCell<crate::avatars::Avatars>,
+    pub members: Option<pagr_core::model::Members>,
+    pub profile: Option<pagr_core::model::Profile>,
+    /// Member index chosen before opening member actions.
+    pub member_pick: Option<usize>,
+    /// Where a SET ROLE prompt will write: (role source room, user).
+    pub role_target: Option<(OwnedRoomId, OwnedUserId)>,
 }
 
 impl App {
@@ -398,6 +432,13 @@ impl App {
             status: None,
             utc_offset_min: 0,
             hits: RefCell::new(Vec::new()),
+            avatars: RefCell::new(crate::avatars::Avatars::new(
+                ratatui_image::picker::Picker::halfblocks(),
+            )),
+            members: None,
+            profile: None,
+            member_pick: None,
+            role_target: None,
         }
     }
 
@@ -531,7 +572,62 @@ impl App {
     }
 
     fn core(&mut self, ev: Event) -> Vec<Effect> {
+        let wants_photos = matches!(ev, Event::Rooms(_) | Event::Members(_) | Event::Profile(_));
+        let mut fx = self.core_inner(ev);
+        if wants_photos {
+            fx.extend(self.fetch_missing_avatars());
+        }
+        fx
+    }
+
+    /// Ask for every photo we can show but don't have yet.
+    fn fetch_missing_avatars(&self) -> Vec<Effect> {
+        let mut mxcs: Vec<&str> = self
+            .rooms
+            .iter()
+            .filter_map(|r| r.avatar.as_deref())
+            .collect();
+        if let Some(m) = &self.members {
+            mxcs.extend(m.members.iter().filter_map(|m| m.avatar.as_deref()));
+        }
+        if let Some(p) = &self.profile {
+            mxcs.extend(p.avatar.as_deref());
+        }
+        self.avatars
+            .borrow_mut()
+            .wanted(mxcs)
+            .into_iter()
+            .map(|mxc| Effect::Core(Cmd::FetchAvatar { mxc }))
+            .collect()
+    }
+
+    /// The member picked in the members list.
+    pub fn picked_member(&self) -> Option<&pagr_core::model::Member> {
+        let sel = match self.modal {
+            Some(Modal::Members { sel }) => sel,
+            _ => self.member_pick?,
+        };
+        self.members.as_ref()?.members.get(sel)
+    }
+
+    /// What the member-actions list offers.
+    pub fn member_actions(&self) -> Vec<&'static str> {
+        let mut out = vec!["DIRECT MESSAGE"];
+        if self.members.as_ref().is_some_and(|m| m.can_set_roles) {
+            out.push("SET ROLE");
+        }
+        out
+    }
+
+    fn core_inner(&mut self, ev: Event) -> Vec<Effect> {
         match ev {
+            Event::Avatar { mxc, bytes } => self.avatars.borrow_mut().insert_bytes(&mxc, &bytes),
+            Event::Members(m) => {
+                if self.open.as_ref() == Some(&m.room) {
+                    self.members = Some(m);
+                }
+            }
+            Event::Profile(p) => self.profile = Some(p),
             Event::Ready { user_id } => {
                 self.me = Some(user_id);
                 self.connected = true;
@@ -664,6 +760,7 @@ impl App {
                 KeyCode::Char('g') => Some(Action::Invite),
                 KeyCode::Char('r') => Some(Action::Reply),
                 KeyCode::Char('t') => Some(Action::Theme),
+                KeyCode::Char('p') => Some(Action::Members),
                 _ => None,
             };
             if let Some(a) = act {
@@ -1020,6 +1117,87 @@ impl App {
                 }
                 Modal::React { sel }
             }
+            Modal::Members { mut sel } => {
+                let n = self.members.as_ref().map_or(0, |m| m.members.len());
+                match k.code {
+                    KeyCode::Esc => keep = false,
+                    KeyCode::Up => sel = sel.saturating_sub(1),
+                    KeyCode::Down if sel + 1 < n => sel += 1,
+                    KeyCode::Enter if sel < n => {
+                        keep = false;
+                        self.member_pick = Some(sel);
+                        self.modal = Some(Modal::MemberActions { sel: 0 });
+                    }
+                    _ => {}
+                }
+                Modal::Members { sel }
+            }
+            Modal::MemberActions { mut sel } => {
+                let acts = self.member_actions();
+                match k.code {
+                    KeyCode::Esc => {
+                        keep = false;
+                        self.modal = Some(Modal::Members {
+                            sel: self.member_pick.unwrap_or(0),
+                        });
+                    }
+                    KeyCode::Up => sel = sel.saturating_sub(1),
+                    KeyCode::Down => sel = (sel + 1).min(acts.len() - 1),
+                    KeyCode::Enter => {
+                        keep = false;
+                        if let Some(m) = self.picked_member().cloned() {
+                            match acts[sel] {
+                                "DIRECT MESSAGE" => {
+                                    effects.push(Effect::Core(Cmd::StartDm { user: m.user_id }))
+                                }
+                                _ => {
+                                    let source = self.members.as_ref().map(|ms| {
+                                        ms.space.as_ref().map_or(ms.room.clone(), |s| s.0.clone())
+                                    });
+                                    if let Some(source) = source {
+                                        self.role_target = Some((source, m.user_id.clone()));
+                                        self.modal = Some(Modal::Prompt {
+                                            kind: PromptKind::SetRole,
+                                            input: Input::with(m.role.as_deref().unwrap_or("")),
+                                            error: None,
+                                        });
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                Modal::MemberActions { sel }
+            }
+            Modal::Profile { mut sel } => {
+                match k.code {
+                    KeyCode::Esc => keep = false,
+                    KeyCode::Up => sel = 0,
+                    KeyCode::Down => sel = 1,
+                    KeyCode::Enter => {
+                        keep = false;
+                        let (kind, prefill) = if sel == 0 {
+                            (
+                                PromptKind::SetName,
+                                self.profile
+                                    .as_ref()
+                                    .and_then(|p| p.name.clone())
+                                    .unwrap_or_default(),
+                            )
+                        } else {
+                            (PromptKind::SetPhoto, String::new())
+                        };
+                        self.modal = Some(Modal::Prompt {
+                            kind,
+                            input: Input::with(&prefill),
+                            error: None,
+                        });
+                    }
+                    _ => {}
+                }
+                Modal::Profile { sel }
+            }
             Modal::RecoverySetup => {
                 match k.code {
                     KeyCode::Enter => {
@@ -1077,6 +1255,32 @@ impl App {
                 })]
             }
             PromptKind::Recover => vec![Effect::Core(Cmd::Recover { key: text })],
+            PromptKind::SetName => vec![Effect::Core(Cmd::SetName { name: text })],
+            PromptKind::SetPhoto => {
+                let path = match text.strip_prefix("~/") {
+                    Some(rest) => dirs_home().join(rest),
+                    None => std::path::PathBuf::from(&text),
+                };
+                if !path.is_file() {
+                    return Err(format!("no file at {}", path.display()));
+                }
+                self.status = Some("UPLOADING YOUR PHOTO…".to_owned());
+                vec![Effect::Core(Cmd::SetPhoto { path })]
+            }
+            PromptKind::SetRole => {
+                let (source, user) = self.role_target.take().ok_or("pick a member first")?;
+                // Show it right away; the server confirms on the next sync.
+                if let Some(m) = self.members.as_mut()
+                    && let Some(member) = m.members.iter_mut().find(|m| m.user_id == user)
+                {
+                    member.role = Some(pagr_core::profiles::clip_role(&text));
+                }
+                vec![Effect::Core(Cmd::SetRole {
+                    source,
+                    user,
+                    role: text,
+                })]
+            }
         })
     }
 
@@ -1174,6 +1378,20 @@ impl App {
                 _ => self.modal = Some(Modal::RecoverySetup),
             },
             Action::Keys => self.modal = Some(Modal::Help),
+            Action::Members => {
+                if let Some(room) = self.open.clone() {
+                    if self.members.as_ref().is_none_or(|m| m.room != room) {
+                        self.members = None;
+                    }
+                    self.modal = Some(Modal::Members { sel: 0 });
+                    return vec![Effect::Core(Cmd::Members { room })];
+                }
+                self.status = Some("OPEN A ROOM TO SEE WHO'S IN IT".to_owned());
+            }
+            Action::Profile => {
+                self.modal = Some(Modal::Profile { sel: 0 });
+                return vec![Effect::Core(Cmd::MyProfile)];
+            }
         }
         vec![]
     }
@@ -1245,7 +1463,10 @@ impl App {
                     Some(Modal::Switcher { sel, .. })
                     | Some(Modal::Requests { sel })
                     | Some(Modal::Actions { sel })
-                    | Some(Modal::React { sel }) => *sel = i,
+                    | Some(Modal::React { sel })
+                    | Some(Modal::Members { sel })
+                    | Some(Modal::MemberActions { sel })
+                    | Some(Modal::Profile { sel }) => *sel = i,
                     _ => {}
                 }
                 if let Phase::Welcome(w) = &mut self.phase {
@@ -1268,6 +1489,10 @@ impl App {
     }
 }
 
+fn dirs_home() -> std::path::PathBuf {
+    std::env::var_os("HOME").map(Into::into).unwrap_or_default()
+}
+
 #[cfg(test)]
 pub mod tests {
     use super::*;
@@ -1288,7 +1513,49 @@ pub mod tests {
             mentions: 0,
             encrypted: kind != RoomKind::Space,
             inviter: None,
+            avatar: None,
         }
+    }
+
+    /// A 64×64 test photo: a diagonal two-tone split, so half-blocks show shape.
+    pub fn photo() -> image::DynamicImage {
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_fn(64, 64, |x, y| {
+            if x > y {
+                image::Rgb([30, 30, 30])
+            } else {
+                image::Rgb([220, 180, 140])
+            }
+        }))
+    }
+
+    pub fn members_fixture(app: &mut App) {
+        use pagr_core::model::{Member, Members};
+        let m = |id: &str, name: &str, role: Option<&str>, avatar: Option<&str>| Member {
+            user_id: OwnedUserId::try_from(id).unwrap(),
+            name: name.to_owned(),
+            avatar: avatar.map(str::to_owned),
+            role: role.map(str::to_owned),
+        };
+        app.members = Some(Members {
+            room: app.open.clone().unwrap(),
+            space: Some((owned_room_id!("!friends:pagr.chat"), "friends".to_owned())),
+            members: vec![
+                m(
+                    "@arthur:pagr.chat",
+                    "Arthur",
+                    Some("Webmaster"),
+                    Some("mxc://pagr.chat/arthur"),
+                ),
+                m("@ariadne:pagr.chat", "Ariadne", Some("Architect"), None),
+                m(
+                    "@alloc:pagr.chat",
+                    "alloc",
+                    None,
+                    Some("mxc://pagr.chat/alloc"),
+                ),
+            ],
+            can_set_roles: true,
+        });
     }
 
     pub fn msg(n: u64, sender: &str, name: &str, body: &str, own: bool) -> Entry {
@@ -1350,6 +1617,15 @@ pub mod tests {
             invite,
         ];
         app.rooms.sort_by_key(|r| r.name.to_lowercase());
+        if let Some(r) = app.rooms.iter_mut().find(|r| r.name == "Arthur") {
+            r.avatar = Some("mxc://pagr.chat/arthur".into());
+        }
+        app.avatars
+            .borrow_mut()
+            .insert("mxc://pagr.chat/arthur", photo());
+        app.avatars
+            .borrow_mut()
+            .insert("mxc://pagr.chat/alloc", photo());
         app.open = Some(owned_room_id!("!arthur:pagr.chat"));
         let mut reply = msg(4, "@arthur:pagr.chat", "Arthur", "Converge?", false);
         if let Entry::Message(m) = &mut reply {
@@ -1523,6 +1799,91 @@ pub mod tests {
         });
         let fx = app.update(key(KeyCode::Esc));
         assert_eq!(fx, vec![Effect::CancelLogin]);
+    }
+
+    #[test]
+    fn photos_are_requested_once() {
+        let mut app = App::new(Theme::light(), true);
+        let mut r = room("!a:pagr.chat", "a", RoomKind::Direct, &[]);
+        r.avatar = Some("mxc://pagr.chat/a".into());
+        let fx = app.update(Msg::Core(Event::Rooms(vec![r.clone()])));
+        assert_eq!(
+            fx,
+            vec![Effect::Core(Cmd::FetchAvatar {
+                mxc: "mxc://pagr.chat/a".into()
+            })]
+        );
+        let fx = app.update(Msg::Core(Event::Rooms(vec![r])));
+        assert!(fx.is_empty());
+        app.update(Msg::Core(Event::Avatar {
+            mxc: "mxc://pagr.chat/a".into(),
+            bytes: vec![1, 2, 3],
+        }));
+        // Garbage bytes don't crash; the initial is shown instead.
+        assert!(!app.avatars.borrow().has("mxc://pagr.chat/a"));
+    }
+
+    #[test]
+    fn members_then_set_a_role() {
+        let mut app = fixture();
+        let fx = app.update(ctrl('p'));
+        assert!(matches!(&fx[..], [Effect::Core(Cmd::Members { .. })]));
+        members_fixture(&mut app);
+        app.update(key(KeyCode::Down)); // Ariadne
+        app.update(key(KeyCode::Enter));
+        assert!(matches!(app.modal, Some(Modal::MemberActions { .. })));
+        assert_eq!(app.member_actions(), vec!["DIRECT MESSAGE", "SET ROLE"]);
+        app.update(key(KeyCode::Down));
+        app.update(key(KeyCode::Enter));
+        // Prefilled with the current role.
+        assert!(
+            matches!(&app.modal, Some(Modal::Prompt { kind: PromptKind::SetRole, input, .. }) if input.text == "Architect")
+        );
+        for _ in 0.."Architect".len() {
+            app.update(key(KeyCode::Backspace));
+        }
+        for c in "Janitor".chars() {
+            app.update(key(KeyCode::Char(c)));
+        }
+        let fx = app.update(key(KeyCode::Enter));
+        assert!(
+            matches!(&fx[..], [Effect::Core(Cmd::SetRole { source, role, .. })]
+            if source.as_str() == "!friends:pagr.chat" && role == "Janitor")
+        );
+        let ariadne = &app.members.as_ref().unwrap().members[1];
+        assert_eq!(ariadne.role.as_deref(), Some("Janitor"));
+    }
+
+    #[test]
+    fn profile_name_and_photo() {
+        let mut app = fixture();
+        let fx = app.act(Action::Profile);
+        assert_eq!(fx, vec![Effect::Core(Cmd::MyProfile)]);
+        app.update(Msg::Core(Event::Profile(pagr_core::model::Profile {
+            user_id: owned_user_id!("@alloc:pagr.chat"),
+            name: Some("alloc".into()),
+            avatar: None,
+        })));
+        app.update(key(KeyCode::Enter)); // CHANGE NAME
+        assert!(
+            matches!(&app.modal, Some(Modal::Prompt { kind: PromptKind::SetName, input, .. }) if input.text == "alloc")
+        );
+        app.update(key(KeyCode::Char('!')));
+        let fx = app.update(key(KeyCode::Enter));
+        assert!(matches!(&fx[..], [Effect::Core(Cmd::SetName { name })] if name == "alloc!"));
+
+        app.act(Action::Profile);
+        app.update(key(KeyCode::Down));
+        app.update(key(KeyCode::Enter)); // CHANGE PHOTO
+        for c in "/no/such/file.jpg".chars() {
+            app.update(key(KeyCode::Char(c)));
+        }
+        let fx = app.update(key(KeyCode::Enter));
+        assert!(fx.is_empty());
+        assert!(matches!(
+            &app.modal,
+            Some(Modal::Prompt { error: Some(_), .. })
+        ));
     }
 
     #[test]

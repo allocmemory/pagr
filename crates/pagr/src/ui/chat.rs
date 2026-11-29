@@ -75,8 +75,15 @@ fn sidebar(app: &App, buf: &mut Buffer, area: Rect) {
                 } else {
                     t.on_window()
                 };
-                fill(buf, Rect::new(row.x + 5, y, row.width - 5, 2), style);
-                avatar(buf, row.x + 1, y, 3, 2, t);
+                fill(buf, Rect::new(row.x + 6, y, row.width - 6, 2), style);
+                app.avatars.borrow_mut().draw(
+                    buf,
+                    Rect::new(row.x + 1, y, 4, 2),
+                    r.avatar.as_deref(),
+                    &r.name,
+                    Style::new().bg(t.avatar),
+                    Style::new().fg(t.window).bg(t.avatar),
+                );
                 let name = match r.kind {
                     RoomKind::Channel => format!("# {}", r.name),
                     _ => r.name.clone(),
@@ -86,7 +93,7 @@ fn sidebar(app: &App, buf: &mut Buffer, area: Rect) {
                 } else {
                     style
                 };
-                text(buf, row.x + 5, y, &name, row.width - 6, name_style);
+                text(buf, row.x + 6, y, &name, row.width - 7, name_style);
                 let sub = if r.mentions > 0 {
                     format!("{} mention(s)", r.mentions)
                 } else if r.unread > 0 {
@@ -97,7 +104,7 @@ fn sidebar(app: &App, buf: &mut Buffer, area: Rect) {
                     String::new()
                 };
                 let sub_style = if selected { style } else { style.fg(t.muted) };
-                text(buf, row.x + 5, y + 1, &sub, row.width - 6, sub_style);
+                text(buf, row.x + 6, y + 1, &sub, row.width - 7, sub_style);
                 hit(app, row, Hit::Sidebar(pos));
                 pos += 1;
                 y += 3;

@@ -27,6 +27,11 @@ pub async fn run(accounts: Accounts, profile: String, theme: Theme) -> Result<()
     let mut engine = restored.map(Engine::start);
 
     let mut terminal = ratatui::init();
+    // Ask the terminal which image protocol it speaks (kitty, iTerm2, sixel);
+    // fall back to half-blocks.
+    if let Ok(picker) = ratatui_image::picker::Picker::from_query_stdio() {
+        app.avatars.borrow_mut().picker = picker;
+    }
     execute!(std::io::stdout(), EnableMouseCapture)?;
     let result = event_loop(&mut terminal, &mut app, &mut engine, &accounts, &profile).await;
     let _ = execute!(std::io::stdout(), DisableMouseCapture);

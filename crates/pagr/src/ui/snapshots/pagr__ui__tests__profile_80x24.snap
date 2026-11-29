@@ -1,0 +1,25 @@
+---
+source: crates/pagr/src/ui/mod.rs
+expression: light
+---
+  ✶  FILE   EDIT   VIEW                            @alloc:pagr.chat ●   HELP
+ ═════════════════════════════════════════════════════════════════════════════
+  Arthur  ░ ENCRYPTED                                                [ CALL ]
+
+
+    Arthur
+    Why ar  ┌─ YOUR PROFILE ───────────────────────────────────────┐
+            │ ▄▄▄       ALLOC                                      │
+            │  ▄▄▄▄     @alloc:pagr.chat                           │   ld.
+            │    ▄▄▄▄                                              │   the
+            │      ▄▄▄                                             │   ou. ▶
+            │                                                      │   👀 2
+            │  CHANGE NAME                                         │
+    Arthur  │  CHANGE PHOTO                                        │
+    ↳ allo  │                                                      │
+    Conver  │                                                      │
+            └──────────────────────────────────────────────────────┘
+             ESC  CLOSE                                  ↵  SELECT     ou. ▶
+
+  Message
+  █

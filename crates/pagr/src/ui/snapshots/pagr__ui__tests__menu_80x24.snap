@@ -10,12 +10,12 @@ expression: light
     │ JOIN ROOM            │
     │ INVITE            ⌃G │ at me?
     │ REQUESTS             │
-    │ LEAVE ROOM           │  Because someone else is creating this world.
-    │ LOG OUT              │   The more you change things, the quicker the
-    │ QUIT              ⌃Q │                  projections converge on you. ▶
-    └──────────────────────┘                                           👀 2
-
-    Arthur
+    │ YOUR PROFILE         │  Because someone else is creating this world.
+    │ LEAVE ROOM           │   The more you change things, the quicker the
+    │ LOG OUT              │                  projections converge on you. ▶
+    │ QUIT              ⌃Q │                                           👀 2
+    └──────────────────────┘
+    A
     ↳ alloc: the projections converge
     Converge?
 

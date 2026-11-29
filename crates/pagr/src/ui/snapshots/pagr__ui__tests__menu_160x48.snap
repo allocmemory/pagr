@@ -5,19 +5,19 @@ expression: light
   ✶  FILE   EDIT   VIEW                                                                                                            @alloc:pagr.chat ●   HELP
  ═══┌──────────────────────┐══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
   CH│ NEW SERVER           │  Arthur  ░ ENCRYPTED                                                                                                    [ CALL ]
-    │ NEW CHANNEL       ⌃N │
+   G│ NEW CHANNEL       ⌃N │
     │ NEW DIRECT MESSAGE   │
     │ JOIN ROOM            │
-    │ INVITE            ⌃G │
+   G│ INVITE            ⌃G │
     │ REQUESTS             │
-    │ LEAVE ROOM           │
+    │ YOUR PROFILE         │
+   S│ LEAVE ROOM           │
     │ LOG OUT              │
     │ QUIT              ⌃Q │
     └──────────────────────┘
-
-  DIRECT                    ║
-      Arthur                ║
-      direct                ║
+  DIR
+  ▄▄▄  Arthur               ║
+   ▄▄▄ direct               ║
                             ║
                             ║
                             ║

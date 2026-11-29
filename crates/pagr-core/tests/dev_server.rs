@@ -247,6 +247,119 @@ async fn a_revoked_session_ends_cleanly() -> Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn profile_photo_and_server_roles() -> Result<()> {
+    let Some(hs) = server() else {
+        eprintln!("PAGR_DEV_SERVER not set; skipping");
+        return Ok(());
+    };
+    let alice_name = register("ana")?;
+    let bob_name = register("ben")?;
+    let alice = accounts("ana")
+        .login_password("ana", &hs, &alice_name, PASSWORD)
+        .await?;
+    let bob = accounts("ben")
+        .login_password("ben", &hs, &bob_name, PASSWORD)
+        .await?;
+    let bob_id = bob.user_id().unwrap().to_owned();
+    let mut a = Engine::start(alice.clone());
+    let mut b = Engine::start(bob);
+    wait_for(&mut a, |e| matches!(e, Event::Ready { .. }).then_some(())).await?;
+    wait_for(&mut b, |e| matches!(e, Event::Ready { .. }).then_some(())).await?;
+
+    // Name and photo: the upload is re-encoded, and comes back as an avatar.
+    let png = std::env::temp_dir().join(format!("pagr-it-photo-{}.png", std::process::id()));
+    image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+        900,
+        600,
+        image::Rgb([10, 120, 200]),
+    ))
+    .save(&png)?;
+    a.cmds.send(Cmd::SetName { name: "Ana".into() })?;
+    a.cmds.send(Cmd::SetPhoto { path: png.clone() })?;
+    let mxc = wait_for(&mut a, |e| match e {
+        Event::Profile(p) if p.name.as_deref() == Some("Ana") => p.avatar.clone(),
+        _ => None,
+    })
+    .await?;
+    a.cmds.send(Cmd::FetchAvatar { mxc: mxc.clone() })?;
+    let bytes = wait_for(&mut a, |e| match e {
+        Event::Avatar { mxc: m, bytes } if *m == mxc => Some(bytes.clone()),
+        _ => None,
+    })
+    .await?;
+    let thumb = image::load_from_memory(&bytes)?;
+    assert!(thumb.width() <= 512 && thumb.height() <= 512);
+
+    // A server with a channel; Bob joins the channel.
+    a.cmds.send(Cmd::CreateSpace {
+        name: "friends".into(),
+    })?;
+    let space = wait_for(&mut a, |e| match e {
+        Event::Created(id) => Some(id.clone()),
+        _ => None,
+    })
+    .await?;
+    a.cmds.send(Cmd::CreateChannel {
+        name: "general".into(),
+        space: Some(space.clone()),
+    })?;
+    let channel = wait_for(&mut a, |e| match e {
+        Event::Created(id) if *id != space => Some(id.clone()),
+        _ => None,
+    })
+    .await?;
+    a.cmds.send(Cmd::Invite {
+        room: channel.clone(),
+        user: bob_id.clone(),
+    })?;
+    wait_for(&mut b, |e| match e {
+        Event::Rooms(rooms) => rooms
+            .iter()
+            .any(|r| r.id == channel && r.membership == Membership::Invited)
+            .then_some(()),
+        _ => None,
+    })
+    .await?;
+    b.cmds.send(Cmd::Accept {
+        room: channel.clone(),
+    })?;
+
+    // Alice gives Bob a role in the server; the channel's members show it.
+    a.cmds.send(Cmd::SetRole {
+        source: space.clone(),
+        user: bob_id.clone(),
+        role: "Webmaster".into(),
+    })?;
+    let deadline = std::time::Instant::now() + WAIT;
+    loop {
+        a.cmds.send(Cmd::Members {
+            room: channel.clone(),
+        })?;
+        let m = wait_for(&mut a, |e| match e {
+            Event::Members(m) => Some(m.clone()),
+            _ => None,
+        })
+        .await?;
+        let bob_role = m
+            .members
+            .iter()
+            .find(|x| x.user_id == bob_id)
+            .and_then(|x| x.role.clone());
+        if bob_role.as_deref() == Some("Webmaster") {
+            assert_eq!(m.space.as_ref().map(|s| &s.0), Some(&space));
+            assert!(m.can_set_roles);
+            break;
+        }
+        if std::time::Instant::now() > deadline {
+            bail!("bob's role never showed up: {:?}", m.members);
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    std::fs::remove_file(png).ok();
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn device_login_issues_a_code() -> Result<()> {
     let Some(hs) = server() else {
         eprintln!("PAGR_DEV_SERVER not set; skipping");
