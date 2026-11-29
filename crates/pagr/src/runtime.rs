@@ -28,8 +28,10 @@ pub async fn run(accounts: Accounts, profile: String, theme: Theme) -> Result<()
 
     let mut terminal = ratatui::init();
     // Ask the terminal which image protocol it speaks (kitty, iTerm2, sixel);
-    // fall back to half-blocks.
-    if let Ok(picker) = ratatui_image::picker::Picker::from_query_stdio() {
+    // fall back to half-blocks. PAGR_IMAGES=halfblocks skips the query: a
+    // terminal that never answers it leaves a reader that eats the first key.
+    let force_halfblocks = std::env::var("PAGR_IMAGES").is_ok_and(|v| v == "halfblocks");
+    if !force_halfblocks && let Ok(picker) = ratatui_image::picker::Picker::from_query_stdio() {
         app.avatars.borrow_mut().picker = picker;
     }
     execute!(std::io::stdout(), EnableMouseCapture)?;

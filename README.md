@@ -4,8 +4,8 @@ Chat in the terminal, for groups that want off Slack and Discord. Built on
 Matrix: end-to-end encrypted, federated, and Element on your phone works too.
 
 Status: early. Login, encrypted rooms, servers (spaces), invites, replies,
-edits, reactions and recovery work in a full-screen interface. Profiles,
-photos and friend codes are next. See [spec.md](spec.md).
+edits, reactions, recovery, profile photos and per-server roles work in a
+full-screen interface. The website and friend codes are next. See [spec.md](spec.md).
 
 ## Try it
 
@@ -19,6 +19,10 @@ code. Approve it there and you're in. No password is typed into the terminal.
 
 Arrows move everywhere, ↵ opens, ESC goes back, the mouse works too. ⌃K jumps
 to any room or server, F10 opens the menu, ⌃Q quits.
+
+Profile photos use your terminal's image protocol (kitty, iTerm2, sixel) and
+fall back to half-blocks. If your terminal acts up at startup, set
+`PAGR_IMAGES=halfblocks` to skip asking it.
 
 ## Develop
 
