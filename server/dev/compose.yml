@@ -1,0 +1,51 @@
+# Local pagr server for development and integration tests.
+# Not for production: plain HTTP, generous rate limits, seeded test users.
+# Start with ./up.sh, stop with ./down.sh.
+name: pagr-dev
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - ./postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      retries: 30
+
+  mas:
+    image: ghcr.io/element-hq/matrix-authentication-service:1.30.0
+    command: ["server", "--config", "/config/config.yaml"]
+    volumes:
+      - ./.data/mas:/config:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:18080:8080"
+
+  synapse:
+    image: ghcr.io/element-hq/synapse:v1.166.0
+    volumes:
+      - ./.data/synapse:/data
+    depends_on:
+      postgres: { condition: service_healthy }
+      mas: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8008/health"]
+      interval: 2s
+      retries: 60
+
+  caddy:
+    image: caddy:2-alpine
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      synapse: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:18008:8008"
+
+volumes:
+  pgdata:

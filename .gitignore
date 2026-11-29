@@ -1,3 +1,4 @@
 target/
 .map/
 .claude/
+server/dev/.data/

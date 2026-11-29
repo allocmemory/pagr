@@ -1,0 +1,37 @@
+http:
+  listeners:
+    - name: web
+      resources:
+        - name: discovery
+        - name: human
+        - name: oauth
+        - name: compat
+        - name: graphql
+        - name: assets
+      binds:
+        - address: "[::]:8080"
+    - name: internal
+      resources:
+        - name: health
+      binds:
+        - address: "[::]:8081"
+  trusted_proxies: ["192.168.0.0/16", "172.16.0.0/12", "10.0.0.0/10", "127.0.0.1/8"]
+  public_base: "http://localhost:18080/"
+  issuer: "http://localhost:18080/"
+database:
+  uri: "postgresql://mas:mas@postgres/mas"
+email:
+  from: '"pagr dev" <dev@pagr.test>'
+  reply_to: '"pagr dev" <dev@pagr.test>'
+  transport: blackhole
+passwords:
+  enabled: true
+  schemes:
+    - version: 1
+      algorithm: argon2id
+  minimum_complexity: 0
+matrix:
+  kind: synapse
+  homeserver: "pagr.test"
+  secret: "__MAS_SECRET__"
+  endpoint: "http://synapse:8008/"
