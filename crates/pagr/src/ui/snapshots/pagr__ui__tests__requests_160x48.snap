@@ -28,7 +28,7 @@ expression: light
                             ║                     │                                                          │
                             ║                     │                                                          │
                             ║   Start of the con  └──────────────────────────────────────────────────────────┘
-                            ║                      ESC  EXIT                          ↵  ACCEPT   D  DECLINE
+                            ║                      ESC  EXIT               ↵  ACCEPT   B  BLOCK   D  DECLINE
                             ║
                             ║
                             ║

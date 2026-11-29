@@ -4,6 +4,7 @@
 //! The UI never awaits the network. It sends [`Cmd`]s and receives [`Event`]s.
 
 pub mod device_flow;
+pub mod directory;
 pub mod engine;
 pub mod model;
 pub mod profiles;

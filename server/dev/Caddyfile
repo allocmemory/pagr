@@ -5,6 +5,9 @@
 	handle @compat {
 		reverse_proxy mas:8080
 	}
+	handle /_pagr/* {
+		reverse_proxy directory:8090
+	}
 	handle /.well-known/matrix/client {
 		header Content-Type application/json
 		header Access-Control-Allow-Origin *

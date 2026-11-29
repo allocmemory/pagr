@@ -7,16 +7,16 @@ expression: light
   Ar│ NEW SERVER           │                                         [ CALL ]
     │ NEW CHANNEL       ⌃N │
     │ NEW DIRECT MESSAGE   │
-    │ JOIN ROOM            │
-    │ INVITE            ⌃G │ at me?
-    │ REQUESTS             │
-    │ YOUR PROFILE         │  Because someone else is creating this world.
-    │ LEAVE ROOM           │   The more you change things, the quicker the
-    │ LOG OUT              │                  projections converge on you. ▶
-    │ QUIT              ⌃Q │                                           👀 2
+    │ ADD FRIEND           │
+    │ JOIN ROOM            │ at me?
+    │ INVITE            ⌃G │
+    │ REQUESTS             │  Because someone else is creating this world.
+    │ YOUR PROFILE         │   The more you change things, the quicker the
+    │ LEAVE ROOM           │                  projections converge on you. ▶
+    │ LOG OUT              │                                           👀 2
+    │ QUIT              ⌃Q │
     └──────────────────────┘
-    A
-    ↳ alloc: the projections converge
+    ↳                        converge
     Converge?
 
                                                              No. Just you. ▶

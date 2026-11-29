@@ -316,7 +316,10 @@ impl Plain {
                 println!("  old messages on a new device:\n\n    {key}\n");
             }
             Event::Recovered => println!("* recovery key accepted"),
-            Event::Avatar { .. } | Event::Profile(_) => {}
+            Event::Avatar { .. } | Event::Profile(_) | Event::FriendRequests(_) => {}
+            Event::FriendCode(c) if c.is_empty() => println!("* this server has no friend codes"),
+            Event::FriendCode(c) => println!("* your friend code: {c}"),
+            Event::FriendRequestSent => println!("* request sent"),
             Event::Members(m) => {
                 for member in m.members {
                     let role = member.role.map(|r| format!("  {r}")).unwrap_or_default();

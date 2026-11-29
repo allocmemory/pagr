@@ -355,6 +355,7 @@ mod tests {
                 avatar: Some("mxc://pagr.chat/alloc".into()),
             },
         )));
+        app.update(Msg::Core(pagr_core::Event::FriendCode("5343456".into())));
         both_sizes("profile", &mut app);
     }
 
@@ -403,7 +404,14 @@ mod tests {
             .hits
             .borrow()
             .iter()
-            .find(|(_, h)| *h == Hit::MenuItem(0, 5))
+            .find(|(_, h)| {
+                let requests = MENUS[0]
+                    .1
+                    .iter()
+                    .position(|a| *a == Action::Requests)
+                    .unwrap();
+                *h == Hit::MenuItem(0, requests)
+            })
             .unwrap()
             .0;
         app.update(Msg::Mouse(MouseEvent {

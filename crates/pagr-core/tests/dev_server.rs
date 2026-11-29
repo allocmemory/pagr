@@ -360,6 +360,97 @@ async fn profile_photo_and_server_roles() -> Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn friend_codes_end_in_a_dm() -> Result<()> {
+    let Some(hs) = server() else {
+        eprintln!("PAGR_DEV_SERVER not set; skipping");
+        return Ok(());
+    };
+    // The directory, in-process, checking real tokens against the dev homeserver.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let addr = listener.local_addr()?;
+    let app = pagr_directory::router(
+        pagr_directory::store::Store::memory()?,
+        pagr_directory::HomeserverAuth::new(&hs),
+    );
+    tokio::spawn(async move { axum_serve(listener, app).await });
+    // SAFETY: only this test reads PAGR_DIRECTORY.
+    unsafe { std::env::set_var("PAGR_DIRECTORY", format!("http://{addr}")) };
+
+    let ana_name = register("fana")?;
+    let ben_name = register("fben")?;
+    let ana = accounts("fana")
+        .login_password("fana", &hs, &ana_name, PASSWORD)
+        .await?;
+    let ben = accounts("fben")
+        .login_password("fben", &hs, &ben_name, PASSWORD)
+        .await?;
+    let ben_id = ben.user_id().unwrap().to_owned();
+    let mut a = Engine::start(ana);
+    let mut b = Engine::start(ben);
+    wait_for(&mut a, |e| matches!(e, Event::Ready { .. }).then_some(())).await?;
+    wait_for(&mut b, |e| matches!(e, Event::Ready { .. }).then_some(())).await?;
+
+    b.cmds.send(Cmd::FriendCode)?;
+    let code = wait_for(&mut b, |e| match e {
+        Event::FriendCode(c) => Some(c.clone()),
+        _ => None,
+    })
+    .await?;
+    assert_eq!(code.len(), 7);
+
+    // A wrong code and the right one look the same to Ana.
+    a.cmds.send(Cmd::AddFriend {
+        code: "1000000".into(),
+    })?;
+    wait_for(&mut a, |e| {
+        matches!(e, Event::FriendRequestSent).then_some(())
+    })
+    .await?;
+    a.cmds.send(Cmd::AddFriend {
+        code: format!("{} {}", &code[..3], &code[3..]),
+    })?;
+    wait_for(&mut a, |e| {
+        matches!(e, Event::FriendRequestSent).then_some(())
+    })
+    .await?;
+
+    b.cmds.send(Cmd::FriendRequests)?;
+    let req = wait_for(&mut b, |e| match e {
+        Event::FriendRequests(r) if !r.is_empty() => Some(r[0].clone()),
+        _ => None,
+    })
+    .await?;
+    assert!(req.from.starts_with(&format!("@{ana_name}:")));
+
+    b.cmds.send(Cmd::AnswerFriend {
+        id: req.id,
+        answer: pagr_core::directory::Answer::Accept,
+    })?;
+    let dm = wait_for(&mut b, |e| match e {
+        Event::Created(id) => Some(id.clone()),
+        _ => None,
+    })
+    .await?;
+
+    // Ana gets the DM invite from Ben, and only now learns who it is.
+    let inviter = wait_for(&mut a, |e| match e {
+        Event::Rooms(rooms) => rooms
+            .iter()
+            .find(|r| r.id == dm && r.membership == Membership::Invited)
+            .map(|r| r.inviter.clone()),
+        _ => None,
+    })
+    .await?;
+    assert!(inviter.is_some(), "invite has no inviter");
+    let _ = ben_id;
+    Ok(())
+}
+
+async fn axum_serve(listener: tokio::net::TcpListener, app: axum::Router) {
+    let _ = axum::serve(listener, app).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn device_login_issues_a_code() -> Result<()> {
     let Some(hs) = server() else {
         eprintln!("PAGR_DEV_SERVER not set; skipping");

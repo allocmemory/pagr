@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/pagr-core", "crates/pagr"]
+members = ["crates/pagr-core", "crates/pagr", "crates/pagr-directory"]
 
 [workspace.package]
 version = "0.1.0"

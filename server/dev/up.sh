@@ -34,7 +34,12 @@ if [ ! -f .data/mas/config.yaml ]; then
     "$SYNAPSE_IMAGE" generate >/dev/null
 fi
 
-docker compose up -d --wait
+# --directory also runs the friend-code directory (built from this repo).
+if [ "${1:-}" = "--directory" ]; then
+  docker compose --profile directory up -d --build --wait
+else
+  docker compose up -d --wait
+fi
 
 for user in alice bob carol; do
   docker compose run --rm --no-deps mas \

@@ -129,6 +129,20 @@ pub enum Cmd {
     SetPhoto {
         path: std::path::PathBuf,
     },
+    /// Your friend code (created on first use).
+    FriendCode,
+    /// Retire your code and get a new one.
+    RollCode,
+    /// Send a friend request to whoever owns this code.
+    AddFriend {
+        code: String,
+    },
+    FriendRequests,
+    /// Answer a friend request; accepting opens a DM with them.
+    AnswerFriend {
+        id: i64,
+        answer: crate::directory::Answer,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -154,6 +168,10 @@ pub enum Event {
         mxc: String,
         bytes: Vec<u8>,
     },
+    FriendCode(String),
+    FriendRequests(Vec<crate::directory::FriendRequest>),
+    /// The request went out (it looks the same whether or not the code exists).
+    FriendRequestSent,
     Members(crate::model::Members),
     Profile(crate::model::Profile),
     /// A room the user just created or joined.
@@ -506,6 +524,57 @@ impl Worker {
                     .await?;
                 let p = crate::profiles::my_profile(&self.client).await?;
                 let _ = self.tx.send(Event::Profile(p));
+            }
+            Cmd::FriendCode => {
+                // Quiet on servers without a directory (e.g. matrix.org): empty code.
+                let code = crate::directory::Directory::for_client(&self.client)
+                    .code(&self.client)
+                    .await
+                    .unwrap_or_else(|e| {
+                        tracing::debug!("friend code: {e:#}");
+                        String::new()
+                    });
+                let _ = self.tx.send(Event::FriendCode(code));
+            }
+            Cmd::RollCode => {
+                let code = crate::directory::Directory::for_client(&self.client)
+                    .roll(&self.client)
+                    .await?;
+                let _ = self.tx.send(Event::FriendCode(code));
+            }
+            Cmd::AddFriend { code } => {
+                crate::directory::Directory::for_client(&self.client)
+                    .add(&self.client, &code)
+                    .await?;
+                let _ = self.tx.send(Event::FriendRequestSent);
+            }
+            Cmd::FriendRequests => {
+                // Background poll: quiet when the server has no directory.
+                let reqs = crate::directory::Directory::for_client(&self.client)
+                    .incoming(&self.client)
+                    .await
+                    .unwrap_or_else(|e| {
+                        tracing::debug!("friend requests: {e:#}");
+                        Vec::new()
+                    });
+                let _ = self.tx.send(Event::FriendRequests(reqs));
+            }
+            Cmd::AnswerFriend { id, answer } => {
+                let dir = crate::directory::Directory::for_client(&self.client);
+                let from = dir.answer(&self.client, id, answer).await?;
+                if answer == crate::directory::Answer::Accept {
+                    let user = OwnedUserId::try_from(from.as_str())
+                        .map_err(|_| anyhow!("bad user id from directory"))?;
+                    // The person who accepts starts the DM, so the sender learns who
+                    // they added only now.
+                    let room = match self.client.get_dm_room(&user) {
+                        Some(room) => room,
+                        None => self.client.create_dm(&user).await?,
+                    };
+                    let _ = self.tx.send(Event::Created(room.room_id().to_owned()));
+                }
+                let reqs = dir.incoming(&self.client).await?;
+                let _ = self.tx.send(Event::FriendRequests(reqs));
             }
             Cmd::SetPhoto { path } => {
                 crate::profiles::set_photo(&self.client, &path).await?;
