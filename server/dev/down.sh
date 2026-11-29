@@ -3,8 +3,8 @@
 set -eu
 cd "$(dirname "$0")"
 if [ "${1:-}" = "--wipe" ]; then
-  docker compose down -v
+  docker compose --profile directory down -v
   rm -rf .data
 else
-  docker compose down
+  docker compose --profile directory down
 fi

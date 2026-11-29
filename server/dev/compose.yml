@@ -50,5 +50,19 @@ services:
     ports:
       - "127.0.0.1:18008:8008"
 
+  # Friend codes. Opt-in: ./up.sh --directory (builds the image the first time).
+  directory:
+    profiles: ["directory"]
+    build:
+      context: ../..
+      dockerfile: crates/pagr-directory/Dockerfile
+    environment:
+      PAGR_HOMESERVER: "http://synapse:8008"
+    volumes:
+      - directory:/data
+    depends_on:
+      synapse: { condition: service_healthy }
+
 volumes:
   pgdata:
+  directory:
