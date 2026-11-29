@@ -55,6 +55,21 @@ thing.
 - **Panels.** Room info, settings and errors are titled boxes like
   `SACRED CLI / TEMPLATE`: PROJECT / VERSION / STATUS rows.
 
+**Friend codes.** Like BBM PINs: every account gets a short code, e.g.
+`5343456`, shown big on your profile and easy to read out loud. Type someone's
+code under `FILE → ADD FRIEND` and they get a request; when they accept, you're
+friends and a DM opens. You never have to share or type a full Matrix ID. The
+den server keeps a small code → user directory next to the homeserver, and
+the request is an ordinary DM invite carrying a den marker, so Element users
+still see a normal invite.
+
+- Codes are random, not sequential, and you can roll a new one from your
+  profile; the old one stops working right away.
+- Entering a code doesn't reveal whose it is until they accept: you see
+  `REQUEST SENT`, never their name.
+- Codes are 7 digits on the hosted server (10M codes); self-hosted servers use
+  the same format.
+
 **Photos in the terminal.** Kitty graphics protocol where supported (kitty,
 Ghostty, WezTerm), iTerm2 inline images where that's available, otherwise
 half-block `▀` rendering at 2 pixels per cell. Avatars are 4×2 cells in lists,
@@ -70,6 +85,8 @@ half-block `▀` rendering at 2 pixels per cell. Avatars are 4×2 cells in lists
   light and dark.
 - **Navigation:** every screen can be reached and used with arrows, `↵` and
   `ESC` alone. Scripted key runs, no mouse.
+- **Friend codes:** add by code → request → accept → DM exists on both sides;
+  a rolled code stops resolving; the 21st lookup in an hour is refused.
 - **Photos:** snapshot the half-block fallback; check by hand in kitty, Ghostty
   and iTerm2.
 - **Website:** sign-up → verify email → set profile photo → log in with the
@@ -134,7 +151,11 @@ Estimates, edit freely:
    same?
 8. **Sacred aesthetic.** Copy the look, not the code or assets. Credit
    sacred.computer on the site? Check its license first.
-9. **Voice.** Out of scope in the terminal. Link out to Element Call, or leave
+9. **Friend codes across servers.** A code only means something on the server
+   that issued it. Codes from other servers could look like `5343456@acme.chat`,
+   or stay one-server only in v0.1. Also: digits only (easy to read out loud),
+   or 8 hex like the original BBM PINs (`2A3B4C5D`)?
+10. **Voice.** Out of scope in the terminal. Link out to Element Call, or leave
    it out?
 
 ## Desired output
@@ -149,6 +170,7 @@ v0.1 is done when:
 - You can create a server (space), add channels, invite by `@name` or link, and
   join from an invite.
 - Messages support reply, edit, delete, react and send file; photos render.
+- Every account has a friend code, and adding a friend by code works end to end.
 - The website handles sign-up with email verification, login, profile with
   photo, download and docs.
 - One hosted server is live, and `den server init` brings up a self-hosted one.
@@ -177,5 +199,12 @@ v0.1 is done when:
   people who received them.
 - **Photos.** Strip EXIF on upload, cap size, re-encode. Only render media from
   room members.
+- **Friend-code guessing.** 7 digits can be brute-forced. Cap lookups at 20 an
+  hour per account, never reveal the owner before they accept, and let people
+  roll their code. Repeated misses lock adding for a day.
+- **Request spam.** Ignored requests expire after 30 days. Blocking someone
+  also blocks requests from them, even after they roll their code.
+- **Code collisions.** Generate, check for uniqueness, retry; a code that was
+  rolled away isn't reissued for 90 days.
 - **Usernames.** Lowercase, no lookalike Unicode; `admin`, `support`, `den` and
   similar are reserved.
