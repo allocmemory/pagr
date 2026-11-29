@@ -8,6 +8,12 @@ MAS_IMAGE=ghcr.io/element-hq/matrix-authentication-service:1.30.0
 SYNAPSE_IMAGE=ghcr.io/element-hq/synapse:v1.166.0
 TEST_PASSWORD=pagr-test-pass
 
+# Run Synapse as the invoking user so .data stays writable on Linux
+# (Docker Desktop on macOS hides ownership; CI runners don't).
+PAGR_UID=$(id -u)
+PAGR_GID=$(id -g)
+export PAGR_UID PAGR_GID
+
 if [ ! -f .data/mas/config.yaml ]; then
   mkdir -p .data/mas .data/synapse
   secret=$(openssl rand -hex 32)
@@ -19,11 +25,13 @@ if [ ! -f .data/mas/config.yaml ]; then
   cat .data/mas/secrets.yaml >> .data/mas/config.yaml
   rm .data/mas/secrets.yaml
 
-  # Synapse: let the image create the signing key and log config, then use our config.
+  # Synapse: write our config first; `generate` then only adds the signing key
+  # and log config it finds missing.
+  sed "s/__MAS_SECRET__/$secret/" homeserver.yaml.tmpl > .data/synapse/homeserver.yaml
   docker run --rm -v "$PWD/.data/synapse:/data" \
     -e SYNAPSE_SERVER_NAME=pagr.test -e SYNAPSE_REPORT_STATS=no \
+    -e UID="$PAGR_UID" -e GID="$PAGR_GID" \
     "$SYNAPSE_IMAGE" generate >/dev/null
-  sed "s/__MAS_SECRET__/$secret/" homeserver.yaml.tmpl > .data/synapse/homeserver.yaml
 fi
 
 docker compose up -d --wait

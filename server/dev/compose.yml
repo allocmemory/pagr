@@ -28,6 +28,9 @@ services:
 
   synapse:
     image: ghcr.io/element-hq/synapse:v1.166.0
+    environment:
+      UID: "${PAGR_UID:-991}"
+      GID: "${PAGR_GID:-991}"
     volumes:
       - ./.data/synapse:/data
     depends_on:
