@@ -1,0 +1,15 @@
+base_url = "https://pagr.chat"
+title = "pagr"
+description = "Chat in the terminal, for groups that want off Slack and Discord."
+compile_sass = false
+build_search_index = false
+generate_feeds = false
+
+[markdown]
+smart_punctuation = true
+
+[extra]
+repo = "https://github.com/allocmemory/pagr"
+contact = "hello@pagr.chat"
+operator = "MemoryAllocation LLC"
+install = "cargo install --git https://github.com/allocmemory/pagr pagr"
