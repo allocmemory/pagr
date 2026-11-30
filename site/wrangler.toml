@@ -1,0 +1,20 @@
+# pagr.chat landing: Zola output served by a Cloudflare Worker.
+# Deploy: zola build && npx wrangler@4 deploy
+name = "pagr-site"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+not_found_handling = "404-page"
+run_worker_first = true
+
+[[routes]]
+pattern = "pagr.chat"
+custom_domain = true
+
+[[routes]]
+pattern = "www.pagr.chat"
+custom_domain = true

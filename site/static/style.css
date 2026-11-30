@@ -1,0 +1,142 @@
+/* pagr.chat: a Prelude page (system serif, blue links, one left column) with
+   sacred-style windows (monospace, gray body, hard shadow) for the product. */
+
+:root {
+  --ground: #ffffff;
+  --ink: #000000;
+  --link: #0000ee;
+  --visited: #551a8b;
+  --muted: #555555;
+  --win: #e4e4e4;
+  --win-ink: #000000;
+  --win-muted: #555555;
+  --shadow: #a8a8a8;
+  --btn: #c6c6c6;
+  --key: #a8a8a8;
+  --avatar: #9e9e9e;
+  --own: #4dff4d;
+  --ok: #007a00;
+  --serif: "Times New Roman", Times, "Liberation Serif", serif;
+  --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #0b0b0b; --ink: #e9e9e9; --link: #8ab4ff; --visited: #8ab4ff; --muted: #9b9b9b;
+    --win: #3a3a3a; --win-ink: #ffffff; --win-muted: #a8a8a8; --shadow: #262626;
+    --btn: #4e4e4e; --key: #262626; --avatar: #6c6c6c; --own: #00ff00; --ok: #00ff00;
+  }
+}
+:root[data-theme="dark"] {
+  --ground: #0b0b0b; --ink: #e9e9e9; --link: #8ab4ff; --visited: #8ab4ff; --muted: #9b9b9b;
+  --win: #3a3a3a; --win-ink: #ffffff; --win-muted: #a8a8a8; --shadow: #262626;
+  --btn: #4e4e4e; --key: #262626; --avatar: #6c6c6c; --own: #00ff00; --ok: #00ff00;
+}
+
+html { background: var(--ground); }
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 1.125rem;
+  line-height: 1.35;
+  padding: 48px 20px 64px;
+}
+main { max-width: 36rem; display: flex; flex-direction: column; gap: 40px; }
+a { color: var(--link); text-decoration: underline; }
+a:visited { color: var(--visited); }
+h1, h2, h3 { font-weight: 700; margin: 0; }
+h2 { font-size: 1.5rem; }
+p, ol, ul { margin: 0; }
+section { display: flex; flex-direction: column; gap: 12px; }
+code { font-family: var(--mono); font-size: 0.85em; overflow-wrap: anywhere; }
+hr { border: 0; border-top: 1px solid var(--muted); margin: 0; width: 100%; }
+table { border-collapse: collapse; width: 100%; font-size: 1rem; }
+th { text-align: left; border-bottom: 1px solid var(--ink); }
+th, td { padding: 4px 12px 4px 0; vertical-align: top; }
+.scroll { overflow-x: auto; }
+ol { padding-left: 1.4em; display: flex; flex-direction: column; gap: 10px; }
+
+/* Header: plain Prelude, the one centered thing on the page. */
+.hero { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; padding: 24px 0 8px; }
+.hero h1 { font-size: 7.5rem; line-height: 0.95; }
+.hero p { font-size: 1.375rem; line-height: 1.3; max-width: 26rem; }
+.keys { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 4px; }
+
+/* Sacred key button: [KEY][LABEL]. */
+.keybtn { font-family: var(--mono); font-size: 13px; text-decoration: none; display: inline-flex; min-height: 44px; align-items: center; color: var(--win-ink); }
+.keybtn:visited { color: var(--win-ink); }
+.keybtn span { padding: 6px 10px; background: var(--btn); color: var(--win-ink); }
+.keybtn span:first-child { background: var(--key); padding: 6px 9px; }
+.keybtn:hover span:last-child, .keybtn:focus-visible span:last-child { background: var(--win-ink); color: var(--win); }
+
+/* Sacred window: gray body, hard shadow, monospace. */
+.window { background: var(--win); color: var(--win-ink); box-shadow: 10px 10px 0 var(--shadow); padding: 14px 14px 18px; font-family: var(--mono); font-size: 12px; line-height: 1.5; }
+.window a { color: var(--win-ink); }
+.titled { border: 1px solid var(--win-ink); position: relative; padding: 18px 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.titled > .title { position: absolute; top: -0.75em; left: 10px; background: var(--win); padding: 0 6px; }
+
+/* Demo still: the chat screen. */
+.menubar { display: flex; gap: 6px; align-items: center; padding-bottom: 8px; border-bottom: 3px double var(--win-ink); }
+.menubar .b { background: var(--btn); padding: 1px 6px; }
+.menubar .grow { flex-grow: 1; }
+.app { display: flex; min-height: 230px; }
+.side { width: 34%; padding: 10px 8px 0 0; display: flex; flex-direction: column; gap: 10px; border-right: 3px double var(--win-ink); }
+.side .h { color: var(--win-muted); font-weight: 700; }
+.room { display: flex; gap: 8px; align-items: center; }
+.room.open { background: var(--btn); margin-left: -4px; padding-left: 4px; }
+.av { width: 26px; height: 18px; background: var(--avatar); flex: none; }
+.conv { flex-grow: 1; padding: 10px 0 0 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.conv .top { display: flex; justify-content: space-between; gap: 8px; }
+.enc { color: var(--ok); font-weight: 400; }
+.own { align-self: flex-end; background: var(--own); color: #000000; padding: 4px 10px; max-width: 70%; text-align: right; }
+.compose { margin-top: auto; }
+.muted { color: var(--win-muted); }
+.demo video { width: 100%; display: block; margin-top: 12px; }
+
+/* Pricing windows. */
+.plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 28px 24px; }
+.plans .window { padding: 20px 14px 16px; font-size: 13px; line-height: 1.55; box-shadow: 8px 8px 0 var(--shadow); }
+.price { font-size: 28px; font-weight: 700; }
+
+footer { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 1rem; }
+
+/* Legal and other text pages. */
+.doc { display: flex; flex-direction: column; gap: 14px; }
+.doc h1 { font-size: 2.25rem; }
+.doc h2 { font-size: 1.375rem; margin-top: 12px; }
+.doc ul { padding-left: 1.2em; display: flex; flex-direction: column; gap: 6px; }
+.back { font-size: 1rem; }
+
+@media (max-width: 480px) {
+  .hero h1 { font-size: 5rem; }
+  .side { display: none; }
+  .conv { padding-left: 0; }
+}
+
+/* Centered column (was left-aligned). Prose stays left inside it. */
+main { margin: 0 auto; }
+h2 { text-align: center; }
+footer { justify-content: center; }
+.doc h1, .doc h2 { text-align: left; }
+
+/* Install command: one click selects it all (no script on this page). */
+.cmd { display: flex; gap: 10px; align-items: baseline; background: var(--win); color: var(--win-ink); box-shadow: 6px 6px 0 var(--shadow); padding: 10px 14px; font-family: var(--mono); font-size: 14px; text-align: left; max-width: 100%; box-sizing: border-box; margin: 8px 0 6px; }
+.cmd span { color: var(--win-muted); }
+.cmd code { font-size: inherit; user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }
+.hero .cmd { margin: 6px 0 2px; }
+.small { font-size: 1rem; color: var(--muted); }
+
+/* Example members: a sliding strip of faces over a member list. */
+.peoplefig { margin: 0; display: flex; flex-direction: column; gap: 18px; }
+.peoplefig figcaption { text-align: center; color: var(--muted); font-size: 1rem; }
+.people .titled > .title { left: 50%; transform: translateX(-50%); }
+.strip { overflow: hidden; }
+.track { display: flex; width: max-content; animation: slide 40s linear infinite; }
+.strip:hover .track { animation-play-state: paused; }
+.track img, .members img { width: 40px; height: 40px; object-fit: cover; display: block; flex: none; }
+@keyframes slide { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .track { animation: none; } }
+.members { list-style: none; padding: 0; margin: 6px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 4px 16px; }
+.members li { display: flex; gap: 10px; align-items: center; }
+.members span { line-height: 1.35; }

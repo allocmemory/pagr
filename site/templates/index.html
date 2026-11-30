@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="hero">
+<h1>PAGR</h1>
+<p>Chat in the terminal, for groups that want off Slack and Discord.</p>
+<div class="cmd" aria-label="Install command"><span aria-hidden="true">$</span><code>{{ config.extra.install }}</code></div>
+<div class="keys">
+<a class="keybtn" href="#start"><span>↵</span><span>GET PAGR</span></a>
+<a class="keybtn" href="{{ config.extra.repo }}"><span>⌘</span><span>SOURCE</span></a>
+</div>
+</header>
+
+<section class="window demo" aria-label="What pagr looks like">
+<div class="menubar" aria-hidden="true">
+<b>✶</b><span class="b">FILE</span><span class="b">EDIT</span><span class="b">VIEW</span><span class="grow"></span><span class="b">HELP</span>
+</div>
+<div class="app">
+<div class="side">
+<div class="h">FRIENDS</div>
+<div class="room"><span class="av"></span><span># general<br><span class="muted">2 new</span></span></div>
+<div class="room"><span class="av"></span><span># games</span></div>
+<div class="room open"><span class="av"></span><span>Ariadne</span></div>
+</div>
+<div class="conv">
+<div class="top"><span><b>Ariadne</b> <span class="enc">░ ENCRYPTED</span></span><span>[ CALL ]</span></div>
+<div><b>Ariadne</b><br>did you get pagr running?</div>
+<div class="own">yes, it's in my terminal now ▶</div>
+<div><b>Ariadne</b><br>add me: 534 3456</div>
+<div class="compose">Message<br>█</div>
+</div>
+</div>
+<p class="muted" style="margin-top: 12px">▶ Demo video coming soon.</p>
+</section>
+
+<figure class="peoplefig">
+<div class="window people">
+<div class="titled">
+<span class="title">EXAMPLE</span>
+<div class="strip" aria-hidden="true"><div class="track">
+{%- for round in [1, 2] %}{% for p in config.extra.people %}<img src="/people/{{ p.img }}.jpg" alt="" width="40" height="40">{% endfor %}{% endfor -%}
+</div></div>
+<ul class="members">
+{%- for p in config.extra.people %}{% if loop.index <= 8 %}
+<li><img src="/people/{{ p.img }}.jpg" alt="" width="40" height="40"><span>{{ p.name | upper }}<br>{{ p.role }}</span></li>
+{% endif %}{%- endfor %}
+</ul>
+</div>
+</div>
+<figcaption>Servers are made of people. These are examples: the faces are AI-generated and the names are made up.</figcaption>
+</figure>
+
+<section>
+<h2>What is it?</h2>
+<p>pagr is a chat app that lives in your terminal. You get servers, channels and direct messages, with photos, replies and reactions, all end-to-end encrypted. Arrow keys and the mouse move everywhere; there are no modes to learn.</p>
+<p>It speaks <a href="https://matrix.org">Matrix</a>, so the people you talk to can use Element on their phones and still be in the same rooms.</p>
+</section>
+
+<section>
+<h2>What it replaces:</h2>
+<p>Slack for work, Discord for friends.</p>
+<div class="scroll">
+<table>
+<thead><tr><th scope="col"><span class="sr">Feature</span></th><th scope="col">pagr</th><th scope="col">Slack</th><th scope="col">Discord</th></tr></thead>
+<tbody>
+<tr><td>End-to-end encrypted</td><td>Yes</td><td>No</td><td>No</td></tr>
+<tr><td>Run your own server</td><td>Yes, one command</td><td>No</td><td>No</td></tr>
+<tr><td>Works in the terminal</td><td>Yes</td><td>No</td><td>No</td></tr>
+<tr><td>Phone app</td><td>Element</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Source code</td><td>Open, AGPL-3.0</td><td>Closed</td><td>Closed</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section id="start">
+<h2>How to use it:</h2>
+<ol>
+<li>Install it by pasting this into your terminal:<div class="cmd"><span aria-hidden="true">$</span><code>{{ config.extra.install }}</code></div><span class="small">It downloads pagr for your Mac or Linux machine and checks it. <a href="/install.sh">Read the script</a> first if you like, or build it yourself: <code>{{ config.extra.cargo }}</code></span></li>
+<li>Run <code>pagr</code> and pick LOG IN. Your browser opens with a short code; approve it and you're in. No password is typed into the terminal.</li>
+<li>Add friends by their 7-digit code, like an old BBM PIN. Find yours under FILE → YOUR PROFILE.</li>
+</ol>
+<p>Running it for your own group? <code>pagr server init</code> sets up a server with HTTPS and backups. <a href="{{ config.extra.repo }}#run-your-own-server">How it works</a>.</p>
+</section>
+
+<section>
+<h2>Pricing:</h2>
+<div class="plans">
+<div class="window">
+<div class="titled">
+<span class="title">FREE</span>
+<div class="price">$0</div>
+<div>Hosted on pagr.chat<br>2 GB of photos and files<br>Rooms up to 500 people<br>Friend codes, encryption, Element on your phone</div>
+<div class="muted">Running your own server is always free.</div>
+<a class="keybtn" href="#start"><span>↵</span><span>GET PAGR</span></a>
+</div>
+</div>
+<div class="window">
+<div class="titled">
+<span class="title">TEAMS · COMING SOON</span>
+<div class="price">Soon</div>
+<div>Your own domain<br>Bigger rooms and more storage<br>Admin tools for your team<br>Priority help</div>
+<div class="muted">Tell us what your team needs.</div>
+<a class="keybtn" href="mailto:{{ config.extra.contact }}?subject=pagr%20for%20teams"><span>✉</span><span>TELL ME WHEN</span></a>
+</div>
+</div>
+</div>
+</section>
+{% endblock content %}

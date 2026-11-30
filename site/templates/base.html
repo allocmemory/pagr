@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ config.title }}: chat in the terminal{% endblock title %}</title>
+<meta name="description" content="{{ config.description }}">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="{{ get_url(path='style.css', cachebust=true) }}">
+<link rel="icon" href="{{ get_url(path='favicon.svg') }}" type="image/svg+xml">
+<meta property="og:title" content="pagr">
+<meta property="og:description" content="{{ config.description }}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{ config.base_url }}{% block og_path %}/{% endblock og_path %}">
+<meta property="og:image" content="{{ get_url(path='og.png') }}">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<main>
+{% block content %}{% endblock content %}
+<hr>
+<footer>
+<a href="{{ config.extra.repo }}">GitHub</a>
+<a href="/privacy/">Privacy</a>
+<a href="/terms/">Terms</a>
+<a href="mailto:{{ config.extra.contact }}">{{ config.extra.contact }}</a>
+<span>© 2026 {{ config.extra.operator }}</span>
+</footer>
+</main>
+</body>
+</html>
