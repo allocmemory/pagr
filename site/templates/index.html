@@ -3,6 +3,7 @@
 <header class="hero">
 <h1>PAGR</h1>
 <p>Chat in the terminal, for groups that want off Slack and Discord.</p>
+<div class="cmd" aria-label="Install command"><span aria-hidden="true">$</span><code>{{ config.extra.install }}</code></div>
 <div class="keys">
 <a class="keybtn" href="#start"><span>↵</span><span>GET PAGR</span></a>
 <a class="keybtn" href="{{ config.extra.repo }}"><span>⌘</span><span>SOURCE</span></a>
@@ -31,6 +32,23 @@
 <p class="muted" style="margin-top: 12px">▶ Demo video coming soon.</p>
 </section>
 
+<figure class="peoplefig">
+<div class="window people">
+<div class="titled">
+<span class="title">EXAMPLE</span>
+<div class="strip" aria-hidden="true"><div class="track">
+{%- for round in [1, 2] %}{% for p in config.extra.people %}<img src="/people/{{ p.img }}.jpg" alt="" width="40" height="40">{% endfor %}{% endfor -%}
+</div></div>
+<ul class="members">
+{%- for p in config.extra.people %}{% if loop.index <= 8 %}
+<li><img src="/people/{{ p.img }}.jpg" alt="" width="40" height="40"><span>{{ p.name | upper }}<br>{{ p.role }}</span></li>
+{% endif %}{%- endfor %}
+</ul>
+</div>
+</div>
+<figcaption>Servers are made of people. These are examples: the faces are AI-generated and the names are made up.</figcaption>
+</figure>
+
 <section>
 <h2>What is it?</h2>
 <p>pagr is a chat app that lives in your terminal. You get servers, channels and direct messages, with photos, replies and reactions, all end-to-end encrypted. Arrow keys and the mouse move everywhere; there are no modes to learn.</p>
@@ -57,7 +75,7 @@
 <section id="start">
 <h2>How to use it:</h2>
 <ol>
-<li>Install it: <code>{{ config.extra.install }}</code></li>
+<li>Install it by pasting this into your terminal:<div class="cmd"><span aria-hidden="true">$</span><code>{{ config.extra.install }}</code></div><span class="small">It downloads pagr for your Mac or Linux machine and checks it. <a href="/install.sh">Read the script</a> first if you like, or build it yourself: <code>{{ config.extra.cargo }}</code></span></li>
 <li>Run <code>pagr</code> and pick LOG IN. Your browser opens with a short code; approve it and you're in. No password is typed into the terminal.</li>
 <li>Add friends by their 7-digit code, like an old BBM PIN. Find yours under FILE → YOUR PROFILE.</li>
 </ol>

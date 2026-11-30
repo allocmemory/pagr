@@ -12,4 +12,20 @@ smart_punctuation = true
 repo = "https://github.com/allocmemory/pagr"
 contact = "hello@pagr.chat"
 operator = "MemoryAllocation LLC"
-install = "cargo install --git https://github.com/allocmemory/pagr pagr"
+install = "curl -fsSL https://pagr.chat/install.sh | sh"
+cargo = "cargo install --locked --git https://github.com/allocmemory/pagr pagr"
+
+# The example members window. Faces are AI-generated (thispersondoesnotexist.com,
+# public domain as PD-Robot on Wikimedia Commons); names are made up.
+people = [
+  { img = "p06", name = "Nadia Karimi", role = "Founder" },
+  { img = "p01", name = "Marco Bellini", role = "Webmaster" },
+  { img = "p03", name = "Lena Hoffmann", role = "Moderator" },
+  { img = "p07", name = "Arjun Mehta", role = "Guest" },
+  { img = "p09", name = "Ruth Lindqvist", role = "Treasurer" },
+  { img = "p02", name = "Owen Price", role = "Rust Wrangler" },
+  { img = "p05", name = "Sofia Reyes", role = "Night Shift" },
+  { img = "p10", name = "Samir Haddad", role = "On Call" },
+  { img = "p08", name = "Priya Nair", role = "Book Club" },
+  { img = "p04", name = "Gus Halloran", role = "Staff Janitor" },
+]
