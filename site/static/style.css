@@ -140,3 +140,8 @@ footer { justify-content: center; }
 .members { list-style: none; padding: 0; margin: 6px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 4px 16px; }
 .members li { display: flex; gap: 10px; align-items: center; }
 .members span { line-height: 1.35; }
+
+/* Demo video inside its window. */
+.demo .titled > .title { left: 50%; transform: translateX(-50%); }
+.demo video { width: 100%; height: auto; display: block; margin: 0; background: #fff; }
+.demo { width: min(60rem, calc(100vw - 52px)); align-self: center; box-sizing: border-box; }
