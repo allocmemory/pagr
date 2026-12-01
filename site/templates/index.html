@@ -2,7 +2,7 @@
 {% block content %}
 <header class="hero">
 <h1>PAGR</h1>
-<p>Chat in the terminal, for groups that want off Slack and Discord.</p>
+<p>Team chat for people who live in the terminal. Decentralized, encrypted, and yours to run.</p>
 <div class="cmd" aria-label="Install command"><span aria-hidden="true">$</span><code>{{ config.extra.install }}</code></div>
 <div class="keys">
 <a class="keybtn" href="#start"><span>↵</span><span>GET PAGR</span></a>
@@ -10,26 +10,15 @@
 </div>
 </header>
 
-<section class="window demo" aria-label="What pagr looks like">
-<div class="menubar" aria-hidden="true">
-<b>✶</b><span class="b">FILE</span><span class="b">EDIT</span><span class="b">VIEW</span><span class="grow"></span><span class="b">HELP</span>
+<section class="window demo" aria-label="pagr demo video">
+<div class="titled">
+<span class="title">DEMO · 1:24</span>
+<video controls preload="metadata" playsinline width="1280" height="720" poster="/demo/poster.jpg">
+<source src="/demo/pagr-demo.webm" type="video/webm">
+<source src="/demo/pagr-demo.mp4" type="video/mp4">
+<a href="/demo/pagr-demo.mp4">Watch the demo (MP4, 1.7 MB)</a>
+</video>
 </div>
-<div class="app">
-<div class="side">
-<div class="h">FRIENDS</div>
-<div class="room"><span class="av"></span><span># general<br><span class="muted">2 new</span></span></div>
-<div class="room"><span class="av"></span><span># games</span></div>
-<div class="room open"><span class="av"></span><span>Ariadne</span></div>
-</div>
-<div class="conv">
-<div class="top"><span><b>Ariadne</b> <span class="enc">░ ENCRYPTED</span></span><span>[ CALL ]</span></div>
-<div><b>Ariadne</b><br>did you get pagr running?</div>
-<div class="own">yes, it's in my terminal now ▶</div>
-<div><b>Ariadne</b><br>add me: 534 3456</div>
-<div class="compose">Message<br>█</div>
-</div>
-</div>
-<p class="muted" style="margin-top: 12px">▶ Demo video coming soon.</p>
 </section>
 
 <figure class="peoplefig">
@@ -51,20 +40,29 @@
 
 <section>
 <h2>What is it?</h2>
-<p>pagr is a chat app that lives in your terminal. You get servers, channels and direct messages, with photos, replies and reactions, all end-to-end encrypted. Arrow keys and the mouse move everywhere; there are no modes to learn.</p>
-<p>It speaks <a href="https://matrix.org">Matrix</a>, so the people you talk to can use Element on their phones and still be in the same rooms.</p>
+<p>Your editor, your shell, your logs and your deploys already run in the terminal. pagr puts your team's chat there too, so you stop switching to a browser tab to talk.</p>
+<p>You get servers, channels and direct messages, with photos, replies and reactions, all end-to-end encrypted. The keyboard reaches everything, the mouse works too, and there are no modes to learn.</p>
+</section>
+
+<section>
+<h2>Nobody in the middle:</h2>
+<p>pagr speaks <a href="https://matrix.org">Matrix</a>, an open protocol with no company at the center. Servers talk to each other directly, like email. Your team runs its own server and still chats with people on any other one.</p>
+<p>That server is yours: the history, the members, the roles and the uptime. Nobody can raise the price, read your messages, train on them, or switch you off.</p>
+<p>Teammates who aren't in a terminal can use Element on their phones, in the same rooms.</p>
 </section>
 
 <section>
 <h2>What it replaces:</h2>
-<p>Slack for work, Discord for friends.</p>
+<p>The browser tab where your team's chat lives today, on someone else's servers.</p>
 <div class="scroll">
 <table>
 <thead><tr><th scope="col"><span class="sr">Feature</span></th><th scope="col">pagr</th><th scope="col">Slack</th><th scope="col">Discord</th></tr></thead>
 <tbody>
+<tr><td>Lives in the terminal</td><td>Yes</td><td>No</td><td>No</td></tr>
 <tr><td>End-to-end encrypted</td><td>Yes</td><td>No</td><td>No</td></tr>
+<tr><td>Decentralized</td><td>Yes, Matrix</td><td>No</td><td>No</td></tr>
 <tr><td>Run your own server</td><td>Yes, one command</td><td>No</td><td>No</td></tr>
-<tr><td>Works in the terminal</td><td>Yes</td><td>No</td><td>No</td></tr>
+<tr><td>Who owns the data</td><td>You</td><td>Slack</td><td>Discord</td></tr>
 <tr><td>Phone app</td><td>Element</td><td>Yes</td><td>Yes</td></tr>
 <tr><td>Source code</td><td>Open, AGPL-3.0</td><td>Closed</td><td>Closed</td></tr>
 </tbody>
@@ -79,7 +77,7 @@
 <li>Run <code>pagr</code> and pick LOG IN. Your browser opens with a short code; approve it and you're in. No password is typed into the terminal.</li>
 <li>Add friends by their 7-digit code, like an old BBM PIN. Find yours under FILE → YOUR PROFILE.</li>
 </ol>
-<p>Running it for your own group? <code>pagr server init</code> sets up a server with HTTPS and backups. <a href="{{ config.extra.repo }}#run-your-own-server">How it works</a>.</p>
+<p>Running a server for your team? <code>pagr server init</code> sets one up on your own machine, with HTTPS and backups. <a href="{{ config.extra.repo }}#run-your-own-server">How it works</a>.</p>
 </section>
 
 <section>

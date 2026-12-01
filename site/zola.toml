@@ -1,6 +1,6 @@
 base_url = "https://pagr.chat"
 title = "pagr"
-description = "Chat in the terminal, for groups that want off Slack and Discord."
+description = "Team chat for people who live in the terminal. Decentralized, encrypted, and yours to run."
 compile_sass = false
 build_search_index = false
 generate_feeds = false
