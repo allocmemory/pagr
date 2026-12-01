@@ -2,26 +2,34 @@ name: release
 
 # Push a tag like v0.1.0 to build pagr for macOS and Linux and attach the
 # binaries to a GitHub release. https://pagr.chat/install.sh downloads them.
+# To rebuild an existing tag, run this workflow by hand with that tag.
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build and release, e.g. v0.1.0"
+        required: true
 
 permissions:
   contents: read
 
 env:
   CARGO_TERM_COLOR: always
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - target: aarch64-apple-darwin
-            os: macos-14
+            os: macos-latest
           - target: x86_64-apple-darwin
-            os: macos-13
+            os: macos-latest
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-22.04
           - target: aarch64-unknown-linux-gnu
@@ -29,13 +37,17 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --release --locked -p pagr
+        with:
+          targets: ${{ matrix.target }}
+      - run: cargo build --release --locked -p pagr --target ${{ matrix.target }}
       - name: Package
         shell: bash
         run: |
           mkdir dist
-          tar -C target/release -czf "dist/pagr-${{ matrix.target }}.tar.gz" pagr
+          tar -C "target/${{ matrix.target }}/release" -czf "dist/pagr-${{ matrix.target }}.tar.gz" pagr
           cd dist
           if command -v sha256sum >/dev/null; then sum=sha256sum; else sum="shasum -a 256"; fi
           $sum "pagr-${{ matrix.target }}.tar.gz" > "pagr-${{ matrix.target }}.tar.gz.sha256"
@@ -57,4 +69,4 @@ jobs:
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --title "${{ github.ref_name }}" --generate-notes
+        run: gh release create "$TAG" dist/* --repo "${{ github.repository }}" --title "$TAG" --generate-notes --verify-tag
